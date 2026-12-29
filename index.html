@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="referrer" content="no-referrer" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23cef687' d='M3 3h21l5 5v21H3z'/%3E%3Cpath fill='%23141718' d='M8 3h13v9H8zm0 15h16v11H8z'/%3E%3C/svg%3E"
+    />
+    <title>SlotTrail · 存档对比</title>
+    <link rel="stylesheet" href="src/style.css" />
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="logo" viewBox="0 0 32 32">
+        <path fill="currentColor" d="M3 3h21v3h3v3h2v20H3Z" />
+        <path fill="#111619" d="M8 3h13v9H8zm0 15h16v11H8z" />
+        <path fill="currentColor" d="M11 21h10v2H11zm6-18h2v6h-2Z" />
+      </symbol>
+      <symbol id="compare" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4" /></symbol>
+      <symbol id="steam" viewBox="0 0 24 24">
+        <path d="M7 18H5a4 4 0 0 1 0-8 7 7 0 0 1 14 1 3.5 3.5 0 1 1-1 7h-2m-4-6v9m-3-6 3-3 3 3" />
+      </symbol>
+      <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h8v11zM3 11h18" /></symbol>
+      <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5m-7 3v6m-3-3h6" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6" /></symbol>
+      <symbol id="ico-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="up" viewBox="0 0 24 24"><path d="M12 21V4l-6 6m6-6 6 6" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17l-6-6m6 6 6-6" /></symbol>
+      <symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></symbol>
+      <symbol id="warn" viewBox="0 0 24 24"><path d="m12 3 10 17H2L12 3zm0 6v5m0 2v1" /></symbol>
+      <symbol id="time" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l4 2" />
+      </symbol>
+      <symbol id="box" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4" /></symbol>
+      <symbol id="ico-guide" viewBox="0 0 24 24">
+        <path d="M12 5C8 3 5 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-6-1-10 1zm0 0v15" />
+      </symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" />
+      </symbol>
+      <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
+      <symbol id="turn" viewBox="0 0 24 24"><path d="m4 4 0 6h6M4 10a8 8 0 1 1 1 7" /></symbol>
+    </svg>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <svg width="33" height="33" aria-hidden="true"><use href="#logo" /></svg>SlotTrail
+        </div>
+        <nav aria-label="Tools">
+          <button class="active" id="saveTab" aria-pressed="true">
+            <svg class="i"><use href="#compare" /></svg><span data-en="Compare saves">对比存档</span>
+          </button>
+          <button id="logTab" aria-pressed="false">
+            <svg class="i"><use href="#steam" /></svg><span data-en="Steam logs">Steam 日志</span>
+          </button>
+        </nav>
+        <div class="tools">
+          <button class="link" id="guide">
+            <svg class="i"><use href="#ico-guide" /></svg
+            ><span data-en="First aid">备份指南</span></button
+          ><button class="lang" id="lang">EN</button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <h1 id="headline"></h1>
+          <p id="subtitle"></p>
+        </div>
+        <div class="mode">
+          <span id="session"></span>
+          <button id="restart" class="btn"></button
+          ><button id="demo" class="subtle" hidden>
+            <svg class="i"><use href="#turn" /></svg><span data-en="Demo">试用示例</span>
+          </button>
+        </div>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <section id="saves">
+        <div class="cards" id="cards"></div>
+        <aside id="finding" aria-live="polite"></aside>
+        <div id="pairs" hidden>
+          <div class="pairFilters">
+            <h2 id="comparisonTitle"></h2>
+            <input id="pathFilter" type="search" aria-label="Filter save paths" />
+            <select id="kindFilter" aria-label="Filter by change">
+              <option value="all" data-en="All files">全部文件</option>
+              <option value="changed" data-en="Changed">内容不同</option>
+              <option value="equal" data-en="Identical">内容相同</option>
+              <option value="single" data-en="Unpaired">未配对</option>
+            </select>
+          </div>
+          <div id="pairList"></div>
+        </div>
+        <div class="helper">
+          <span data-en="Progress readers">可读进度</span><span>Stardew Valley</span><span>RimWorld</span
+          ><span>Minecraft Java / Bedrock</span
+          ><button class="link" id="formats" data-en="How it works">识别说明</button>
+        </div>
+      </section>
+      <section id="logs" hidden>
+        <div class="cards" id="logCards"></div>
+        <div class="controls">
+          <label
+            ><span data-en="Game / AppID">游戏 / AppID</span
+            ><select id="game"></select
+          ></label>
+          <label class="grow"
+            ><span data-en="Exact filename or path">精确文件名或路径</span
+            ><input
+              id="focusFile"
+              autocomplete="off"
+              maxlength="1024"
+              list="files"
+              spellcheck="false" /><datalist id="files"></datalist
+          ></label>
+          <button id="clearFilter" class="subtle" data-en="Show all files">全部文件</button>
+          <button id="offset" class="btn">
+            <svg class="i"><use href="#time" /></svg><span data-en="Time zones">时区</span>
+          </button>
+        </div>
+        <div id="logFindings" aria-live="polite"></div>
+        <div class="events">
+          <div class="pairFilters">
+            <h2 id="eventCount"></h2>
+            <select id="deviceFilter" aria-label="Filter by device">
+              <option value="all" data-en="Both devices">全部设备</option>
+              <option value="0">A</option>
+              <option value="1">B</option>
+            </select>
+            <select id="eventFilter" aria-label="Filter by event">
+              <option value="all" data-en="All events">全部事件</option>
+              <option value="risk" data-en="Conflicts &amp; risks">冲突与风险</option>
+              <option value="ok" data-en="File receipts">文件回执</option>
+              <option value="upload" data-en="Uploads">上传</option>
+              <option value="download" data-en="Downloads">下载</option>
+            </select>
+          </div>
+          <div id="timeline"></div>
+          <button id="more" class="btn" hidden data-en="Show 80 more">再看 80 条</button>
+        </div>
+        <p
+          class="footnote"
+          data-en="Records reflect the supplied log excerpt. Missing receipts do not mean a save was lost. The current server state and game progress are unknown from logs alone."
+        >
+          结论只反映这段日志。没有回执不代表存档丢失，仅凭日志无法确认云端现状和游戏进度。
+        </p>
+      </section>
+      <footer>
+        <div>
+          <svg class="i"><use href="#lock" /></svg
+          ><span data-en="Offline · read only · no tracking">离线读取 · 不写入存档 · 不收集数据</span>
+        </div>
+        <div>
+          <button id="report" class="link">
+            <svg class="i"><use href="#save" /></svg
+            ><span data-en="Anonymous report">脱敏报告</span></button
+          ><small>v0.1.0</small>
+        </div>
+      </footer>
+    </main>
+    <input type="file" multiple hidden id="saveInput" /><input
+      type="file"
+      webkitdirectory
+      multiple
+      hidden
+      id="folderInput"
+    /><input type="file" hidden id="logInput" />
+    <dialog id="dialog" aria-labelledby="dialogTitle">
+      <div class="dialogHead">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" aria-label="Close">
+          <svg class="i"><use href="#ico-close" /></svg>
+        </button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <script src="src/formats.js"></script>
+    <script src="src/logs.js"></script>
+    <script src="src/core.js"></script>
+    <script src="src/samples.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

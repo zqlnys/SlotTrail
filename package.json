@@ -1,0 +1,20 @@
+{
+  "name": "slottrail",
+  "version": "0.1.0",
+  "description": "Read Steam Cloud log timelines offline and compare save copies without touching the originals.",
+  "private": true,
+  "bin": {
+    "slottrail": "bin/slottrail.cjs"
+  },
+  "main": "src/core.js",
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "test:ui": "npm run build && node tests/browser.cjs",
+    "examples": "node examples/generate.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED"
+}
