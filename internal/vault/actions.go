@@ -11,27 +11,37 @@ import (
 )
 
 type Request struct {
-	Revision  string `json:"revision"`
-	Expected  string `json:"expected"`
-	Path      string `json:"path"`
-	ID        string `json:"id"`
-	Label     string `json:"label"`
-	Auto      bool   `json:"auto"`
-	Archive   bool   `json:"archive"`
-	A         string `json:"a"`
-	B         string `json:"b"`
-	Side      string `json:"side"`
-	Both      bool   `json:"both"`
-	Confirmed bool   `json:"confirmed"`
-	Primary   string `json:"primary"`
+	Alias     string       `json:"alias"`
+	Pinned    bool         `json:"pinned"`
+	Binding   SteamBinding `json:"steam"`
+	Revision  string       `json:"revision"`
+	Expected  string       `json:"expected"`
+	Path      string       `json:"path"`
+	ID        string       `json:"id"`
+	Label     string       `json:"label"`
+	Auto      bool         `json:"auto"`
+	Archive   bool         `json:"archive"`
+	A         string       `json:"a"`
+	B         string       `json:"b"`
+	Side      string       `json:"side"`
+	Both      bool         `json:"both"`
+	Confirmed bool         `json:"confirmed"`
+	Primary   string       `json:"primary"`
 }
 type Summary struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Game string `json:"game"`
-	Path string `json:"path"`
+	Alias  string `json:"alias,omitempty"`
+	Pinned bool   `json:"pinned,omitempty"`
+	AppID  string `json:"appID,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Count  int    `json:"count"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Game   string `json:"game"`
+	Path   string `json:"path"`
 }
 type View struct {
+	Raw        *Content  `json:"raw,omitempty"`
+	Health     *Health   `json:"health,omitempty"`
 	Revision   string    `json:"revision"`
 	Library    string    `json:"library"`
 	Profiles   []Summary `json:"profiles"`
@@ -47,17 +57,22 @@ func (s *Store) status() View {
 	view := View{WatchIssue: s.observed.issue, Revision: s.data.Revision, Library: s.dir, Profiles: []Summary{}}
 	data := s.data.clone()
 	for _, p := range data.Profiles {
-		view.Profiles = append(view.Profiles, Summary{p.ID, p.Name, p.Game, p.Path})
+		view.Profiles = append(view.Profiles, Summary{ID: p.ID, Name: p.Name, Game: p.Game, Path: p.Path, Alias: p.Alias, Pinned: p.Pinned, AppID: p.App(), Title: p.Binding.Name, Count: len(p.Entries)})
 	}
 	if p := data.profile(data.Active); p != nil {
 		view.Active = p
-		if path, e := canonical(p.Path); e != nil || path != p.Path {
-			view.Issue = "missing"
-			view.Vacant = vacant(*p)
-		} else if live, e := scan(*p, p.Path, ""); e != nil {
+		live, h, e := s.live(*p, false)
+		if e != nil {
 			view.Issue = Code(e)
+			view.Vacant = vacant(*p)
 		} else {
-			view.Live = &live
+			view.Health = &h
+			if live.Raw {
+				view.Raw = &live
+				view.Issue = h.Code
+			} else {
+				view.Live = &live
+			}
 		}
 	}
 	return view
@@ -117,11 +132,21 @@ func (s *Store) Do(op string, q Request) (View, error) {
 			}
 		}
 		if old := next.profile(item.ID); old == nil {
+			if e = item.configure(q); e != nil {
+				return View{}, e
+			}
 			next.Profiles = append(next.Profiles, &item)
 		} else if old.Format != item.Format || old.Dir != item.Dir {
 			return View{}, fault("format")
 		}
-		if _, e = scan(item, path, ""); e != nil {
+		if old := next.profile(item.ID); old != &item && q.Binding.ID != "" {
+			q.Alias = old.Alias
+			q.Pinned = old.Pinned
+			if e = old.configure(q); e != nil {
+				return View{}, e
+			}
+		}
+		if _, _, e = s.live(*next.profile(item.ID), true); e != nil {
 			return View{}, e
 		}
 		next.Active = item.ID
@@ -161,7 +186,10 @@ func (s *Store) origin(p *Profile, id string, live Content) (Entry, error) {
 	if item == nil {
 		return Entry{}, fault("entry")
 	}
-	if e := s.verify(*p, item.Content); e != nil {
+	if item.BasedOn != "" {
+		return Entry{}, fault("changed")
+	}
+	if e := s.guard(*p, item.Content); e != nil {
 		return Entry{}, e
 	}
 	return *item, nil
@@ -172,6 +200,14 @@ func (s *Store) action(next state, p *Profile, op string, q Request) (string, er
 		return "", fault("confirm")
 	}
 	switch op {
+	case "configure":
+		if e := p.configure(q); e != nil {
+			return "", e
+		}
+	case "repairBackup":
+		return "", s.rebuild(next, p, q)
+	case "repair":
+		return s.repair(next, p, q)
 	case "auto":
 		p.Auto = q.Auto
 		if !p.Auto {
@@ -223,7 +259,9 @@ func (s *Store) action(next state, p *Profile, op string, q Request) (string, er
 			return "", fault("entry")
 		}
 		v.Until = 0
-		v.Kind = "manual"
+		if !v.Raw && v.Method == "" {
+			v.Kind = "manual"
+		}
 		if q.Label != "" {
 			v.Label = q.Label
 		}
@@ -235,33 +273,41 @@ func (s *Store) action(next state, p *Profile, op string, q Request) (string, er
 			return "", fault("entry")
 		}
 		selected := v.Content
-		if e := s.verify(*p, selected); e != nil {
+		if e := s.guard(*p, selected); e != nil {
 			return "", e
 		}
-		if op == "recreate" {
-			if q.Expected != "" {
-				return "", fault("changed")
-			}
-			v.Until = 0
-			if v.Kind == "game" {
-				v.Kind = "retained"
-			}
-			return "", s.recreate(next, *p, selected)
+		if v.BasedOn != "" && v.BasedOn != q.Expected {
+			return "", fault("changed")
 		}
-		live, e := s.current(p, q)
-		if e != nil {
-			return "", e
-		}
-		if live.Hash == selected.Hash {
-			return "", fault("same")
-		}
-		// A selected temporary version becomes an independent permanent backup.
+		// Pin the selected entry before adding the preimage, which changes the slice.
 		v.Until = 0
 		if v.Kind == "game" {
 			v.Kind = "retained"
 		}
-		p.add(now, live, "previous", q.Label, "", !p.Auto && !q.Archive)
-		return "", s.replace(next, live, selected)
+		method := v.Method
+		v.BasedOn = ""
+		if op == "recreate" {
+			if q.Expected != "" {
+				return "", fault("changed")
+			}
+			s.record(p, "recreate", Entry{}, selected)
+			return "", s.recreate(next, *p, selected)
+		}
+		if selected.Hash == q.Expected {
+			if !matches(*p, p.Path, selected) {
+				return "", fault("changed")
+			}
+			return "", fault("same")
+		}
+		before, prev, e := s.previous(p, q, method != "")
+		if e != nil {
+			return "", e
+		}
+		if method == "" {
+			method = "restore"
+		}
+		s.record(p, method, prev, selected)
+		return "", s.replace(next, before, selected)
 	case "prepare":
 		live, e := s.current(p, q)
 		if e != nil {
@@ -310,7 +356,7 @@ func (s *Store) sessionStep(next state, p *Profile, op string, q Request) error 
 	if !active && before.Hash != r.Original.Hash {
 		return fault("baseline")
 	}
-	if e = s.verify(*p, r.Original); e != nil {
+	if e = s.guard(*p, r.Original); e != nil {
 		return e
 	}
 	switch op {
@@ -319,10 +365,10 @@ func (s *Store) sessionStep(next state, p *Profile, op string, q Request) error 
 			return fault("phase")
 		}
 		// Check both archives again before the first trial and before switching.
-		if e = s.verify(*p, r.A.Content); e != nil {
+		if e = s.guard(*p, r.A.Content); e != nil {
 			return e
 		}
-		if e = s.verify(*p, r.B.Content); e != nil {
+		if e = s.guard(*p, r.B.Content); e != nil {
 			return e
 		}
 		chosen := r.A.Content
@@ -359,10 +405,10 @@ func (s *Store) sessionStep(next state, p *Profile, op string, q Request) error 
 		if r.Phase != "decision" && r.Phase != "ready" || q.Side != "A" && q.Side != "B" {
 			return fault("phase")
 		}
-		if e = s.verify(*p, r.A.Content); e != nil {
+		if e = s.guard(*p, r.A.Content); e != nil {
 			return e
 		}
-		if e = s.verify(*p, r.B.Content); e != nil {
+		if e = s.guard(*p, r.B.Content); e != nil {
 			return e
 		}
 		picked := r.A
@@ -371,8 +417,9 @@ func (s *Store) sessionStep(next state, p *Profile, op string, q Request) error 
 		}
 		// Keep manual snapshots independent, including any pre-existing permanent original.
 		p.Entries = slices.DeleteFunc(p.Entries, func(v Entry) bool { return v.Kind == "import" && v.Until != 0 && (v.ID == r.A.ID || v.ID == r.B.ID) })
+		var previous Entry
 		if before.Hash != r.A.Hash && before.Hash != r.B.Hash {
-			p.add(now, before, "previous", q.Label, "", !p.Auto && !q.Archive)
+			previous = p.add(now, before, "previous", q.Label, "", !p.Auto && !q.Archive)
 		}
 		for i, v := range []Entry{r.A, r.B} {
 			side := []string{"A", "B"}[i]
@@ -381,9 +428,15 @@ func (s *Store) sessionStep(next state, p *Profile, op string, q Request) error 
 			if !chosen {
 				kind = "unchosen"
 			}
-			p.add(now, v.Content, kind, v.Label, side, !chosen)
+			item := p.add(now, v.Content, kind, v.Label, side, !chosen)
+			if before.Hash == v.Hash {
+				previous = item
+			}
 		}
 		p.Session = nil
+		if before.Hash != picked.Hash {
+			s.record(p, "finish", previous, picked.Content)
+		}
 		return s.replace(next, before, picked.Content)
 	}
 	return fault("phase")

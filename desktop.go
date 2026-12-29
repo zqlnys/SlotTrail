@@ -21,10 +21,11 @@ import (
 	"strings"
 	"time"
 
+	"slottrail.local/desktop/internal/steam"
 	"slottrail.local/desktop/internal/vault"
 )
 
-//go:embed index.html src/*.css src/*.js docs/GO-LICENSE.txt
+//go:embed index.html src/*.css src/*.js docs/GO-LICENSE.txt docs/XZ-LICENSE.txt
 var assets embed.FS
 var localFile = regexp.MustCompile(`<script src="(src/[\w.-]+\.js)"></script>|<link rel="stylesheet" href="(src/[\w.-]+\.css)"\s*/?>`)
 
@@ -114,6 +115,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Write(raw)
 			return
 		}
+	case "inspect":
+		data, err = s.vault.Check(q.Revision, q.ID)
 	case "changes":
 		data = s.vault.Changes()
 	case "discover":
@@ -134,20 +137,97 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		data = map[string]string{"path": v}
-	case "launch":
-		var game string
+	case "steamScan":
+		data, err = steam.Scan(q.Path)
+	case "steamSaves":
+		b := q.Binding
+		app := steam.AppID(b.ID)
+		if app == "" {
+			fail("appid")
+			return
+		}
+		var paths map[string][]string
+		paths, err = steam.Locations(b.Root, app, b.Account)
+		if err == nil {
+			// Also check the native location for this game, even when installed through Steam.
+			for kind, id := range map[string]string{"stardew": "413150", "rimworld": "294100", "openttd": "1536610"} {
+				if app == id {
+					paths[kind] = append(paths[kind], gameLocations()[kind]...)
+				}
+			}
+			data = scanLocations(paths)
+		}
+	case "steamRead":
+		var p vault.Profile
+		p, err = s.vault.Active(q.Revision)
+		if err != nil {
+			break
+		}
+		if p.App() == "" {
+			fail("appid")
+			return
+		}
+		var history steam.History
+		history, err = steam.Read(p.Binding.Root, p.App(), p.Binding.Account)
+		if err == nil {
+			file, e := p.SteamFile()
+			data = map[string]any{"history": history, "file": file, "fileIssue": vault.Code(e)}
+		}
+	case "steamPage", "saveFolder", "playGame":
 		if !q.Confirmed {
 			fail("confirm")
 			return
 		}
-		game, err = s.vault.TrialGame(q.Revision, q.ID)
-		if err == nil {
-			if s.launch(game, q.AppID) != nil {
-				fail("launcher")
+		var p vault.Profile
+		p, err = s.vault.GameAction(q.Revision, q.Expected, op == "playGame")
+		if err != nil {
+			break
+		}
+		switch op {
+		case "saveFolder":
+			err = openItem(p.SaveFolder())
+		case "steamPage":
+			if !steam.Number(p.App()) {
+				fail("appid")
 				return
 			}
-			data = map[string]bool{"sent": true}
+			err = openItem("steam://nav/games/details/" + p.App())
+		case "playGame":
+			err = s.launch(p.Launcher(), p.App())
 		}
+		if err != nil {
+			fail("launcher")
+			return
+		}
+		data = map[string]bool{"sent": true}
+	case "launch":
+		if !q.Confirmed {
+			fail("confirm")
+			return
+		}
+		var game string
+		game, err = s.vault.TrialGame(q.Revision, q.ID)
+		if err != nil {
+			break
+		}
+		p, e := s.vault.Active(q.Revision)
+		if e != nil {
+			err = e
+			break
+		}
+		id := p.App()
+		if id == "" && game == "other" {
+			id = steam.AppID(q.AppID)
+			if id == "" {
+				fail("appid")
+				return
+			}
+		}
+		if s.launch(game, id) != nil {
+			fail("launcher")
+			return
+		}
+		data = map[string]bool{"sent": true}
 	case "folder":
 		if openItem(s.vault.Directory()) != nil {
 			fail("open")
@@ -166,6 +246,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		data, err = s.vault.Do(op, q.Request)
 	}
+	if err == steam.ErrRoot {
+		fail("steam-root")
+		return
+	}
+	if err == steam.ErrAccount {
+		fail("steam-account")
+		return
+	}
 	if err != nil {
 		fail(vault.Code(err))
 		return
@@ -177,15 +265,16 @@ func run() error {
 	noOpen := flag.Bool("no-open", false, "show a private local URL without opening a browser")
 	path := flag.String("library", "", "local archive directory")
 	version := flag.Bool("version", false, "print version")
-	notices := flag.Bool("notices", false, "show the Go runtime license")
+	notices := flag.Bool("notices", false, "show the Go runtime and XZ licenses")
 	flag.Parse()
 	if *version {
-		fmt.Println("SlotTrail 0.3.0")
+		fmt.Println("SlotTrail 0.4.0")
 		return nil
 	}
 	if *notices {
 		b, _ := assets.ReadFile("docs/GO-LICENSE.txt")
-		_, e := os.Stdout.Write(b)
+		xz, _ := assets.ReadFile("docs/XZ-LICENSE.txt")
+		_, e := os.Stdout.Write(append(append(b, 10), xz...))
 		return e
 	}
 	if *path == "" {
@@ -206,7 +295,7 @@ func run() error {
 	}
 	app := &server{ln.Addr().String(), rand.Text(), page(), st, launchGame, pickPath, make(chan struct{}, 1)}
 	url := "http://" + app.host + "/#session=" + app.secret
-	fmt.Println("SlotTrail 0.3.0 · Ctrl+C to exit.\nLibrary →", st.Directory(), "\nPrivate local link (do not share)\n"+url)
+	fmt.Println("SlotTrail 0.4.0 · Ctrl+C to exit.\nLibrary →", st.Directory(), "\nPrivate local link (do not share)\n"+url)
 	srv := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 45 * time.Second, MaxHeaderBytes: 16 << 10}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

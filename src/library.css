@@ -787,3 +787,317 @@
 #deskDialog .trialSaved {
   color: var(--orange);
 }
+
+/* Diagnostics stay next to the active slot and its backup history. */
+#manager .slotCard .slotInfo {
+  justify-content: flex-start;
+}
+#manager .slotInfo .meta {
+  margin-top: 9px;
+}
+#manager .slotCard .slotSide {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.healthBrief,
+.steamBar {
+  width: 100%;
+  min-width: 0;
+}
+.healthBrief {
+  margin-top: 18px;
+  border-top: 1px solid var(--wire);
+  padding-top: 15px;
+}
+.healthBrief > .line + .line {
+  margin-top: 12px;
+}
+#manager .healthBrief small {
+  font-size: 13px;
+  line-height: 1.6;
+  flex: 1 1 135px;
+  color: #bcc7cb;
+}
+.healthFlag {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.6;
+}
+.healthFlag::before {
+  content: '';
+  border: 1.5px solid currentColor;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.healthFlag.ok,
+.restoreReceipt .good {
+  color: var(--lime);
+}
+.healthFlag.bad,
+.healthFlag.blocked,
+.healthFlag.missing {
+  color: var(--orange);
+}
+.healthFlag.partial {
+  color: #c1cbd2;
+}
+.healthFlag.bad::before,
+.healthFlag.ok::before {
+  background: currentColor;
+}
+.historyRow .healthFlag {
+  display: flex;
+  margin-top: 4px;
+  font-size: 12px;
+}
+#deskContent .btn.repairBtn,
+#deskDialog .btn.repairBtn {
+  background: var(--orange);
+  color: #24241e;
+  border-color: var(--orange);
+}
+#deskContent .btn.repairBtn:hover,
+#deskDialog .btn.repairBtn:hover {
+  background: #ffdaa9;
+}
+.steamBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  margin-top: 10px;
+}
+.steamBar > span,
+.steamBar > small {
+  color: var(--dim);
+}
+#deskContent .steamBar button:first-child {
+  color: #b0d6f4;
+}
+.restoreReceipt {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 22px;
+  padding: 17px 22px;
+  background: #171e20;
+  border: 1px solid var(--wire);
+  border-radius: 9px;
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+.restoreReceipt span {
+  margin-left: 8px;
+  color: var(--dim);
+}
+.restoreReceipt small,
+.cacheResult small,
+.managedRow small,
+.steamGame small,
+.healthReport small,
+.repairSource small {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+  margin-top: 4px;
+  line-height: 1.55;
+}
+#deskDialog .healthReport > * + *,
+#deskDialog .repairSource > * + *,
+#deskDialog .cacheResult > * + * {
+  margin-top: 9px;
+}
+.healthReport code,
+.managedRow code,
+.gameLabel code,
+.steamEvent code {
+  display: block;
+}
+.healthReport details {
+  border-block: 1px solid var(--wire);
+  padding: 12px 0;
+}
+.healthReport summary {
+  cursor: pointer;
+  color: #cdd9da;
+  font-size: 13px;
+}
+.healthReport details[open] summary {
+  margin-bottom: 12px;
+}
+.healthReport details code {
+  word-break: break-all;
+}
+#deskDialog .healthReport .checkLimits {
+  font-size: 13px;
+  color: var(--dim);
+}
+#deskDialog .repairSource,
+.cacheResult {
+  background: #13191b;
+  border-left: 3px solid var(--lime);
+  padding: 14px 17px;
+  border-radius: 3px;
+}
+#deskDialog .repairSource {
+  border-color: var(--orange);
+}
+#deskDialog[data-action='games'],
+#deskDialog[data-action='steam'],
+#deskDialog[data-action='steamHistory'] {
+  width: min(670px, 94vw);
+}
+#deskDialog .line input {
+  flex: 1 1 195px;
+}
+#gameSearch,
+#gameAlias,
+#steamRoot,
+#steamSearch,
+#steamLink,
+#steamPath,
+#steamPathsList,
+#steamAccount {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  font-size: 14px;
+}
+#steamCatalog,
+#steamPicked:not(:empty),
+#steamPaths {
+  margin-top: 14px;
+}
+#steamPaths #steamPath,
+#steamPaths .line,
+#steamSearch {
+  margin-top: 9px;
+}
+#steamGameList,
+#managedList {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(44vh, 390px);
+  margin-top: 10px;
+}
+#steamGameList {
+  max-height: 200px;
+}
+.managedRow,
+.steamGame {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--wire);
+  gap: 15px;
+  width: 100%;
+  text-align: left;
+  line-height: 1.5;
+}
+.managedRow > div,
+.steamGame > span {
+  min-width: 0;
+}
+.managedRow button,
+.steamGame > small {
+  flex: none;
+}
+.managedRow.current,
+.steamGame:hover,
+.steamGame:focus-visible {
+  background: #262f32;
+}
+.managedRow.current b {
+  color: var(--lime);
+}
+.managedRow code {
+  margin-top: 4px;
+  word-break: break-all;
+}
+.steamEvent {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: 172px 1fr;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--wire);
+  gap: 5px;
+}
+.steamEvent time {
+  font: 13px var(--mono);
+  color: var(--dim);
+}
+.gameLabel b {
+  font-size: 16px;
+}
+.gameLabel code {
+  margin-top: 5px;
+}
+#deskDialog .deskForm .check {
+  margin-bottom: 9px;
+}
+@media (max-width: 930px) {
+  #deskContent .deskHeading > .line {
+    flex: 1 1 100%;
+  }
+  #profileList {
+    flex: 1 1 220px;
+    width: auto;
+    max-width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  #profileList {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .restoreReceipt {
+    padding: 15px;
+  }
+  .restoreReceipt span {
+    display: block;
+    margin: 4px 0 0;
+  }
+  .steamEvent {
+    grid-template-columns: 1fr;
+  }
+  #deskDialog .line #steamRoot {
+    flex-basis: 100%;
+  }
+  #deskDialog .deskFoot button {
+    font-size: 13px;
+    padding: 9px 11px;
+  }
+  #deskDialog .managedRow,
+  .steamGame {
+    padding: 10px 4px;
+    gap: 9px;
+  }
+  #deskDialog .managedRow.current {
+    background: transparent;
+  }
+  #deskDialog .managedRow small,
+  #deskDialog .managedRow code {
+    font-size: 12px;
+  }
+}
+#scanMeter {
+  width: 100%;
+  accent-color: var(--lime);
+  height: 10px;
+}
+#replicaPath {
+  max-width: 100%;
+  font-size: 13px;
+}
+#deskDialog[data-action='checkedAll'] .knownPaths > div {
+  grid-template-columns: minmax(125px, 1fr) auto;
+}

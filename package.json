@@ -1,6 +1,6 @@
 {
   "name": "slottrail",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Compare game saves, back up slots and review candidate saves in the installed game.",
   "private": true,
   "bin": {

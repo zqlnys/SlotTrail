@@ -9,7 +9,7 @@ const result = read('index.html')
     file === 'src/library.css' ? '' : '<style>\n' + read(file) + '\n</style>'
   )
   .replace(/<script src="(src\/[\w.-]+\.js)"><\/script>/g, (_, file) => {
-    if (file === 'src/library.js') return '';
+    if (['src/library.js', 'src/inspector.js', 'src/games.js'].includes(file)) return '';
     const src = read(file);
     if (/<\/script/i.test(src)) throw new Error('Unexpected script boundary in ' + file);
     return (

@@ -49,6 +49,8 @@ func steamLink(game, id string) string {
 		id = "413150"
 	case "rimworld":
 		id = "294100"
+	case "openttd":
+		id = "1536610"
 	case "other":
 	default:
 		return ""

@@ -56,7 +56,7 @@ func (s *Store) recreate(next state, p Profile, after Content) error {
 		return fault("in-use")
 	}
 	syncDir(parent)
-	if !matches(p, p.Path, after) {
+	if !matches(p, p.Path, after) || !s.healthFor(p, p.Path, after, true).publishable() {
 		return fault("changed")
 	}
 	return s.commit(next)
@@ -70,7 +70,7 @@ func (s *Store) preserve(next state, p *Profile, id string) error {
 		return fault("phase")
 	}
 	if path, e := canonical(p.Path); e == nil && path == p.Path {
-		if _, err := scan(*p, path, ""); err == nil {
+		if _, err := scan(*p, path, ""); err == nil && diagnose(*p, path).publishable() {
 			return fault("changed")
 		}
 	}

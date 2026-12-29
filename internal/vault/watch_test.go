@@ -99,7 +99,7 @@ func TestVacantRecoveryAndConcurrentPublication(t *testing.T) {
 				r.path = filepath.Join(r.dir, "Saves", "Cloud_17")
 				path = filepath.Join(r.path, "Cloud_17")
 				write(t, path, "<SaveGame/>")
-				write(t, filepath.Join(r.path, "SaveGameInfo"), "info")
+				write(t, filepath.Join(r.path, "SaveGameInfo"), "<Farmer/>")
 				r.do("connect", Request{Path: r.path})
 			}
 			original := read(t, path)

@@ -997,6 +997,20 @@
             'Add the game’s active slot. Save in the game, then use Save now. Restore a backup from the list. Auto keeps overwritten saves permanently. In manual mode choose when restoring.'
           ) +
           '</p><h3>' +
+          tr('校验与修复', 'Checks and repair') +
+          '</h3><p>' +
+          tr(
+            '点「校验存档」，或到备份记录里点「校验全部」。发现异常后，「尝试修复」会先生成副本。看清来源和进度再确认写回。写回前会长期保存损坏的原件。未识别的格式只能核对文件，能否继续游玩请在游戏内读档确认。',
+            'Check the active save or all backups. Try repair prepares a separate copy. Review its source and progress before restoring. A damaged original is kept permanently. Unknown formats only get file checks. Verify compatibility by loading the save in the game.'
+          ) +
+          '</p><h3>' +
+          tr('游戏管理与 Steam', 'Games and Steam') +
+          '</h3><p>' +
+          tr(
+            '「游戏管理」可以切换、置顶和改名。点「从 Steam 添加」读取游戏库，多个账号要分别选择。缓存清单是以前的本机记录，不能用来断定云端的最新进度。',
+            'Switch, rename or pin saves under Games. Add from Steam reads local libraries. Select the correct account. Local cache records do not establish current cloud progress.'
+          ) +
+          '</p><h3>' +
           tr('进度实况', 'Live review') +
           '</h3><p>' +
           tr(
@@ -1311,6 +1325,26 @@
     switchTo(false);
     refresh();
   }
+  function showSteamLog(data) {
+    if (!data?.events.length) return;
+    // A local reading is app-wide. Do not merge it into a comparison with
+    // another account or claim its events came from the selected save.
+    sessions.logs = [data, null];
+    sessions.offsets = [null, null];
+    sessions.demo = false;
+    $('game').replaceChildren();
+    $('focusFile').value = '';
+    $('deviceFilter').value = $('eventFilter').value = 'all';
+    cut = 80;
+    switchTo(true);
+    refresh();
+    note(
+      tr(
+        '本机上这款游戏的记录，可能包含多个账号。',
+        'This game on this PC. Activity can cover multiple accounts.'
+      )
+    );
+  }
   desktop = globalThis.SlotManager?.({
     $,
     tr,
@@ -1320,6 +1354,8 @@
     size,
     openDesktop,
     showManagedFiles,
+    showSteamLog,
+    eventName,
     progress,
     inWorker,
     mode: () => nativePage,

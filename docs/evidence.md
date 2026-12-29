@@ -1,5 +1,11 @@
 # Evidence and limits
 
+## Desktop checks in 0.4.0
+
+- [Detailed results and reproduction steps](verification.zh-CN.md) include OpenTTD 14.1 on Linux, the Windows x64 executable under Wine and an upgrade from 0.3.0. `tests/openttd.py` creates private maps, requires the engine to reject broken controls, then reloads and saves each recovered map. It independently checks the date, map size and hashes of terrain heights and tile types. It also checks the exact previous bytes after restart and ZIP export.
+- `python3 -B tests/fixtures.py /path/to/samples` runs offline. Supply each original file using the local label after the dot in the table below. The script verifies SHA-256 before working on a private copy with no prior backups. The auxiliary files for farms and Minecraft are synthetic. The Bedrock sample is raw NBT for which the test independently adds and removes the file header. These are file checks, not full game loads.
+- The desktop UI tests cover account selection in a synthetic multi-library Steam installation, cache matches and mismatches, AppID log filtering, links, pinned profiles, stale reports, backup repair, restore, original export and undo. No Steam login or live server check was used.
+
 ## Desktop checks in 0.3.0
 
 - Go tests use temporary files, injected interruption points, concurrency and a controllable clock. They cover the last millisecond before 72 hours, expiry, pinned duplicates, regular restores, missing targets, file changes after confirmation and trial recovery.

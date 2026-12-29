@@ -21,6 +21,9 @@ var tokenPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 func token() string { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
 
 type Entry struct {
+	Rebuilt int64  `json:"rebuilt,omitempty"`
+	Method  string `json:"method,omitempty"`
+	BasedOn string `json:"basedOn,omitempty"`
 	Content
 	ID      string `json:"id"`
 	Kind    string `json:"kind"`
@@ -76,6 +79,7 @@ func (p *Profile) add(now time.Time, c Content, kind, label, side string, tempor
 }
 
 type Store struct {
+	checks   map[string]Health
 	manifest [32]byte
 	dir      string
 	data     state
@@ -155,19 +159,19 @@ func (s *Store) validLibrary() bool {
 	}
 	seen := map[string]bool{}
 	for _, p := range s.data.Profiles {
-		if p == nil || seen[p.ID] || p.ID != profileID(p.Path) || p.Entries == nil || p.Watch && !p.Auto || !filepath.IsAbs(p.Path) || filepath.Clean(p.Path) != p.Path || unsafeName(p.Main) || p.Name != filepath.Base(p.Path) || overlapping(s.dir, p.Path) {
+		if p == nil || !validLabel(p.Alias) || !p.Binding.valid() || p.Binding.ID != "" && p.DefaultApp() != "" && p.App() != p.DefaultApp() || !p.Last.valid() || seen[p.ID] || p.ID != profileID(p.Path) || p.Entries == nil || p.Watch && !p.Auto || !filepath.IsAbs(p.Path) || filepath.Clean(p.Path) != p.Path || unsafeName(p.Main) || p.Name != filepath.Base(p.Path) || overlapping(s.dir, p.Path) {
 			return false
 		}
 		if p.Dir {
 			if !(p.Game == "stardew" && farm.MatchString(p.Name) && p.Main == p.Name && p.Format == "farm" || p.Game == "minecraft" && p.Main == "level.dat" && (p.Format == "bedrock" || p.Format == "java")) {
 				return false
 			}
-		} else if p.Main != p.Name || p.Format == "" || p.Format != fileFormat(p.Name, false) || p.Game != "rimworld" && p.Game != "other" {
+		} else if p.Main != p.Name || p.Format == "" || p.Format != fileFormat(p.Name, false) || p.Game != "rimworld" && p.Game != "other" && !(p.Game == "openttd" && p.Format == ".sav") {
 			return false
 		}
 		seen[p.ID] = true
 		for _, v := range p.Entries {
-			if !validContent(v.Content) || !tokenPattern.MatchString(v.ID) || v.Until < 0 || v.Until > 0 && v.Until-v.Created != Retain.Milliseconds() {
+			if !validContent(v.Content) || v.BasedOn != "" && !objectID.MatchString(v.BasedOn) || !tokenPattern.MatchString(v.ID) || v.Until < 0 || v.Until > 0 && v.Until-v.Created != Retain.Milliseconds() {
 				return false
 			}
 		}
@@ -185,7 +189,13 @@ func (s *Store) validLibrary() bool {
 	return s.data.Active == "" && len(seen) == 0 || seen[s.data.Active]
 }
 func validContent(c Content) bool {
-	return objectID.MatchString(c.Hash) && objectID.MatchString(c.Primary) && c.Files > 0 && c.Files <= MaxFiles && c.Bytes > 0 && c.Bytes <= MaxBytes
+	if !objectID.MatchString(c.Hash) || c.Files < 0 || c.Files > MaxFiles || c.Bytes < 0 || c.Bytes > MaxBytes {
+		return false
+	}
+	if c.Raw {
+		return c.Primary == "" || objectID.MatchString(c.Primary)
+	}
+	return objectID.MatchString(c.Primary) && c.Files > 0 && c.Bytes > 0
 }
 
 // If the index was moved, truncated or edited while running, stop before
@@ -292,20 +302,29 @@ func (s *Store) object(hash string) string {
 	if !objectID.MatchString(hash) {
 		return ""
 	}
-	return filepath.Join(s.dir, "objects", hash, "slot")
+	base := filepath.Join(s.dir, "objects", hash)
+	// A recovered replica has exactly the original manifest fingerprint.
+	// The damaged slot remains available, unchanged, beside the replica.
+	if directory(base) && exists(filepath.Join(base, "verified")) {
+		return filepath.Join(base, "verified")
+	}
+	return filepath.Join(base, "slot")
 }
 func (s *Store) verify(p Profile, c Content) error {
 	path := s.object(c.Hash)
 	if path == "" || !directory(filepath.Dir(path)) || !directory(filepath.Join(s.dir, "objects")) {
 		return fault("corrupt")
 	}
-	actual, e := scan(p, path, "")
-	if e != nil || actual.Hash != c.Hash || actual.Primary != c.Primary {
+	actual, e := scanMode(p, path, "", c.Raw)
+	if e != nil || actual.Hash != c.Hash || actual.Primary != c.Primary || actual.Bytes != c.Bytes || actual.Files != c.Files {
 		return fault("corrupt")
 	}
 	return nil
 }
-func (s *Store) seal(p Profile, path string, expected string) (Content, error) {
+func (s *Store) seal(p Profile, path, expected string) (Content, error) {
+	return s.storeCopy(p, path, expected, false, false)
+}
+func (s *Store) storeCopy(p Profile, path, expected string, raw, staged bool) (Content, error) {
 	var result Content
 	if expected != "" && !objectID.MatchString(expected) {
 		return result, fault("changed")
@@ -314,11 +333,13 @@ func (s *Store) seal(p Profile, path string, expected string) (Content, error) {
 	if e != nil {
 		return result, e
 	}
-	if canonicalPath != path || overlapping(s.dir, path) {
+	if canonicalPath != path || !staged && overlapping(s.dir, path) || raw && path != p.Path {
 		return result, fault("path")
 	}
-	if e = validate(p, path, path != p.Path); e != nil {
-		return result, e
+	if !raw {
+		if e = validate(p, path, !staged && path != p.Path); e != nil {
+			return result, e
+		}
 	}
 	root := filepath.Join(s.dir, "objects")
 	if !directory(root) {
@@ -326,12 +347,15 @@ func (s *Store) seal(p Profile, path string, expected string) (Content, error) {
 	}
 	// Reusing an existing verified archive avoids a second full copy of large worlds.
 	if expected != "" && directory(filepath.Dir(s.object(expected))) {
-		result, e = scan(p, path, "")
+		result, e = scanMode(p, path, "", raw)
 		if e != nil {
 			return result, e
 		}
 		if result.Hash != expected {
 			return result, fault("changed")
+		}
+		if !raw {
+			return result, s.guard(p, result)
 		}
 		return result, s.verify(p, result)
 	}
@@ -343,12 +367,15 @@ func (s *Store) seal(p Profile, path string, expected string) (Content, error) {
 	if e = os.WriteFile(filepath.Join(work, ".slottrail-owner"), []byte("SlotTrail snapshot v1"), 0600); e != nil {
 		return result, e
 	}
-	result, e = scan(p, path, filepath.Join(work, "slot"))
+	result, e = scanMode(p, path, filepath.Join(work, "slot"), raw)
 	if e != nil {
 		return result, e
 	}
 	if expected != "" && result.Hash != expected {
 		return result, fault("changed")
+	}
+	if !raw && !s.healthFor(p, filepath.Join(work, "slot"), result, false).publishable() {
+		return result, fault("unsafe-copy")
 	}
 	dest := filepath.Join(root, result.Hash)
 	if _, e = os.Lstat(dest); os.IsNotExist(e) {
@@ -359,6 +386,9 @@ func (s *Store) seal(p Profile, path string, expected string) (Content, error) {
 		syncDir(root)
 	} else if e != nil {
 		return result, e
+	}
+	if !raw {
+		return result, s.guard(p, result)
 	}
 	return result, s.verify(p, result)
 }

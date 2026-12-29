@@ -27,7 +27,7 @@ func (s *Store) Export(rev, id string, w http.ResponseWriter) (string, error) {
 		return "", e
 	}
 	base := s.object(v.Hash)
-	list, e := enumerate(base, p.Dir)
+	list, e := walkEntries(base, p.Dir, v.Raw)
 	if e != nil {
 		return "", e
 	}

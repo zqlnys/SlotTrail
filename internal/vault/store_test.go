@@ -305,9 +305,17 @@ func TestRefuseUnrecognizedFoldersLinksTamperedArchivesAndStalePaths(t *testing.
 	r.bad("connect", Request{Path: filepath.Dir(r.path)}, "folder")
 	r.bad("connect", Request{Path: r.lib}, "path")
 	r.bad("import", Request{Path: r.path}, "overlap")
-	if link := filepath.Join(r.dir, "symlink.sav"); os.Symlink(r.b, link) == nil {
+	t.Run("symbolic file", func(t *testing.T) {
+		link := filepath.Join(r.dir, "symlink.sav")
+		if e := os.Symlink(r.b, link); e != nil {
+			t.Skip("symlink unsupported", e)
+		}
+		if _, err := os.Lstat(link); os.IsNotExist(err) {
+			r.bad("import", Request{Path: link}, "missing")
+			t.Skip("filesystem did not create the symlink")
+		}
 		r.bad("import", Request{Path: link}, "link")
-	}
+	})
 	r.bad("save", Request{Label: strings.Repeat("x", 80)}, "label")
 	id := r.do("import", Request{Path: r.b}).Created
 	write(t, r.s.object(r.v.Active.find(id).Hash), "damaged")
@@ -322,25 +330,32 @@ func TestFarmDirectoryRestoresAllCompanions(t *testing.T) {
 	r := setup(t)
 	const name = "Lake_2093"
 	live := filepath.Join(r.dir, "Saves", name)
-	backup := filepath.Join(r.dir, "Backups", "yesterday")
+	backup := filepath.Join(r.dir, "Laptop", "yesterday")
 	for i, root := range []string{live, backup} {
 		str := []string{"today", "yesterday"}[i]
 		write(t, filepath.Join(root, name), "<SaveGame><player>"+str+"</player></SaveGame>")
-		write(t, filepath.Join(root, "SaveGameInfo"), str)
+		write(t, filepath.Join(root, "SaveGameInfo"), "<Farmer><name>"+str+"</name></Farmer>")
 		write(t, filepath.Join(root, "extra", "data"), "mod-"+str)
 	}
 	r.do("connect", Request{Path: live})
 	id := r.do("import", Request{Path: backup}).Created
 	r.do("restore", Request{ID: id, Confirmed: true})
-	if read(t, filepath.Join(live, "extra", "data")) != "mod-yesterday" || read(t, filepath.Join(live, "SaveGameInfo")) != "yesterday" {
+	if read(t, filepath.Join(live, "extra", "data")) != "mod-yesterday" || read(t, filepath.Join(live, "SaveGameInfo")) != "<Farmer><name>yesterday</name></Farmer>" {
 		t.Fatal("partial directory")
 	}
-	if os.Symlink(r.b, filepath.Join(live, "escape")) == nil {
+	t.Run("symbolic child", func(t *testing.T) {
+		link := filepath.Join(live, "escape")
+		if e := os.Symlink(r.b, link); e != nil {
+			t.Skip("symlink unsupported", e)
+		}
+		if _, err := os.Lstat(link); os.IsNotExist(err) {
+			t.Skip("filesystem did not create the symlink")
+		}
 		r.do("status", Request{})
 		if r.v.Live != nil || r.v.Issue != "link" {
 			t.Fatal("symlink accepted")
 		}
-	}
+	})
 }
 func TestManualVersionSurvivesDedupAndExpiration(t *testing.T) {
 	r := setup(t)

@@ -190,6 +190,12 @@ async function main() {
   await start();
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
   await open();
+  if (process.env.ONLY_RECOVERY) {
+    await recoveryTests();
+    await steamTests();
+    assert.deepEqual(errors, []);
+    return;
+  }
   assert.equal(await text('#deskTitle'), '存档管理');
   await screenshot('manager-empty');
   await act('scan');
@@ -343,6 +349,8 @@ async function main() {
   await farmTests();
   await watchTests();
   await missingTests();
+  await recoveryTests();
+  await steamTests();
   assert.deepEqual(errors, []);
 }
 
@@ -356,7 +364,7 @@ async function farmTests() {
     [copy, 23],
   ]) {
     write(path.join(folder, name), farm(day));
-    write(path.join(folder, 'SaveGameInfo'), 'player ' + day);
+    write(path.join(folder, 'SaveGameInfo'), '<Farmer><name>player ' + day + '</name></Farmer>');
     write(path.join(folder, 'SaveGameInfo_old'), 'old ' + (day - 1));
     write(path.join(folder, 'mods', 'data.sav'), 'mod ' + day);
   }
@@ -404,7 +412,7 @@ async function farmTests() {
   await confirm();
   assert.equal(read(path.join(target, name)), farm(23));
   assert.equal(read(path.join(target, 'mods/data.sav')), 'mod 23');
-  assert.equal(read(path.join(target, 'SaveGameInfo')), 'player 23');
+  assert.equal(read(path.join(target, 'SaveGameInfo')), '<Farmer><name>player 23</name></Farmer>');
   assert.equal(read(path.join(target, 'SaveGameInfo_old')), 'old 22');
   const old = active().entries.find((v) => v.kind === 'unchosen' && v.side === 'A');
   assert(temp(old));
@@ -490,4 +498,216 @@ async function missingTests() {
   assert.equal(read(target), 'checkpoint-02');
   assert.equal(await page.locator(desk('recreate')).count(), 0);
   console.log('OK · emergency recovery with a missing trial slot and competing save');
+}
+
+async function widths(label) {
+  for (const width of [1360, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await size(label + ' ' + width);
+    if (width === 390 || width === 1360) await screenshot(label + (width === 390 ? '-mobile' : ''));
+  }
+  await page.setViewportSize({ width: 1360, height: 900 });
+}
+async function recoveryTests() {
+  const path = tmp('Colony', '秋日营地.rws');
+  const original =
+    '<savegame>\n<game><tickManager><ticksGame>67000</ticksGame></tickManager></game>\n</savegame>';
+  const broken = original + '\x00\x00\x00';
+  write(path, broken);
+  if (await page.locator('#connectSave').count()) {
+    await page.fill('#slotPath', path);
+    await act('connect');
+  } else {
+    await act('add');
+    await page.fill('#slotPath', path);
+    await click('#doAction');
+  }
+  assert(await page.locator(desk('backup')).isDisabled());
+  await widths('damaged');
+  await act('inspectLive');
+  assert.match(await text('#deskDialogBody'), /空字节/);
+  await widths('inspect');
+  await click('#deskDialogBody ' + desk('repair'));
+  const candidate = active().entries[0];
+  assert.equal(candidate.method, 'padding');
+  assert.equal(read(path), broken);
+  assert.equal(read(archive(candidate)), original);
+  await widths('repair-preview');
+  await act('applyCopy');
+  assert.match(await text('#deskDialogBody'), /长期备份原件/);
+  assert.equal(read(path), broken);
+  await confirm();
+  assert.equal(read(path), original);
+  assert.match(await text('.restoreReceipt'), /写回后指纹一致/);
+  const old = active().entries[0];
+  assert(old.raw && old.kind === 'quarantine' && !old.until);
+  assert.equal(read(archive(old)), broken);
+  assert.equal(await page.locator(desk('undoRestore')).count(), 0);
+  await widths('repaired');
+  const [file] = await Promise.all([page.waitForEvent('download'), act('exportOriginal')]);
+  assert(fs.readFileSync(await file.path()).includes(Buffer.from(broken)));
+  await act('inspectCopy');
+  assert.match(await text('#deskDialogBody'), /备份指纹一致/);
+  assert.equal(await page.locator('#deskDialogBody ' + desk('applyCopy')).count(), 0);
+  await click('#deskClose');
+  const second = original.replace('67000', '140000');
+  write(path, second);
+  await act('refresh');
+  await click(desk('restore') + '[data-id="' + candidate.id + '"]');
+  await confirm();
+  assert.equal(read(path), original);
+  assert.equal(read(archive(active().entries[0])), second);
+  await widths('undo');
+  await act('undoRestore');
+  await confirm();
+  assert.equal(read(path), second);
+  await act('inspectLive');
+  assert.match(await text('#deskDialogBody'), /140000/);
+  await click('#deskClose');
+  write(path, '<savegame>\n<game>');
+  await act('refresh');
+  await act('repair');
+  assert.match(await text('#deskDialogTitle'), /可回档/);
+  assert.equal(read(path), '<savegame>\n<game>');
+  await widths('rollback-preview');
+  await act('applyCopy');
+  await confirm();
+  assert.equal(read(path), original);
+  assert.equal(read(archive(active().entries[0])), '<savegame>\n<game>');
+  const noCopy = tmp('Colony', 'new.rws');
+  write(noCopy, '<savegame>');
+  await act('add');
+  await page.fill('#slotPath', noCopy);
+  await click('#doAction');
+  await act('repair');
+  assert.match(await text('#deskDialogTitle'), /没有可用/);
+  assert.equal(read(noCopy), '<savegame>');
+  await click('#deskClose');
+  await act('games');
+  await page.fill('#gameSearch', '秋日');
+  await click('#managedList ' + desk('switchGame'));
+  assert.equal(active().path, path);
+  await act('games');
+  await act('gameEdit');
+  await page.fill('#gameAlias', '群山 <北> & 营地');
+  await page.check('#gamePinned');
+  await click('#doAction');
+  assert.equal(active().alias, '群山 <北> & 营地');
+  assert(active().pinned);
+  assert.equal(read(path), original);
+  assert.match(await text('.slotInfo'), /群山 <北>/);
+  await act('games');
+  await widths('managed');
+  await page.fill('#gameSearch', '294100');
+  assert.match(await text('#managedList'), /秋日/);
+  await click('#deskClose');
+  // Simulate an externally modified library file, including duplicate references.
+  write(archive(candidate), original + '\x00');
+  await act('checkAll');
+  assert.match(await text('#deskDialogTitle'), /校验完成/);
+  await widths('checked-all');
+  assert((await page.locator('#deskDialogBody ' + desk('inspectCopy')).count()) > 0);
+  await click('#deskDialogBody ' + desk('inspectCopy'));
+  assert.match(await text('#deskDialogBody'), /入库/);
+  await act('repairBackup');
+  assert.match(await text('#deskDialogTitle'), /备份已修复/);
+  assert.equal(read(archive(candidate)), original + '\x00');
+  assert.equal(read(path), original);
+  assert.equal(read(tmp('Library', 'objects', candidate.hash, 'verified')), original);
+  await click('#deskClose');
+  await act('checkAll');
+  assert.equal(await page.locator('#deskDialogBody ' + desk('inspectCopy')).count(), 0);
+  await click('#deskClose');
+  await act('inspectCopy');
+  await click('#deskClose');
+  console.log('OK · bulk checks, changed backup isolated, correct replica, duplicate references');
+  await page.route('**/local/playGame', (route) => route.fulfill({ json: { sent: true } }));
+  await act('playGame');
+  assert.match(await text('#deskNotice'), /请求启动/);
+  console.log(
+    'OK · report, candidate, original ZIP, rollback and undo, no-source refusal, editable pinned saves'
+  );
+}
+
+async function steamTests() {
+  const steam = tmp('home', '.local', 'share', 'Steam');
+  const drive = tmp('Second drive');
+  const slot = path.join(steam, 'userdata', '1234567', '555', 'remote', 'story', 'game.sav');
+  const sample = 'latest checkpoint';
+  const hash = require('node:crypto').createHash('sha1').update(sample).digest('hex');
+  const cachePath = path.join(steam, 'userdata', '1234567', '555', 'remotecache.vdf');
+  const record = `"555" { "story/game.sav" { "size" "${sample.length}" "sha" "${hash}" "remotetime" "1788709186" } }`;
+  write(slot, sample);
+  write(cachePath, record);
+  write(path.join(steam, 'userdata', '8876543', '555', 'remote', 'story', 'game.sav'), 'not my save');
+  write(path.join(steam, 'userdata', '8876543', '555', 'remotecache.vdf'), 'wrong user');
+  write(
+    path.join(steam, 'steamapps', 'libraryfolders.vdf'),
+    `"libraryfolders" { "1" { "path" ${JSON.stringify(drive)} } }`
+  );
+  write(
+    path.join(drive, 'steamapps', 'appmanifest_555.acf'),
+    '"AppState" { "name" "星河车站" "appid" "555" "installdir" "Star depot" "StateFlags" "4" }'
+  );
+  write(path.join(drive, 'steamapps', 'common', 'Star depot', 'game'), '');
+  write(
+    path.join(steam, 'logs', 'cloud_log.txt'),
+    [
+      '[2026-12-08 08:44:21] [AppID 555] Need to upload file story/game.sav',
+      '[2026-12-08 08:44:23] [AppID 555] Upload OK for file story/game.sav',
+      '[2026-12-08 08:44:24] [AppID 5551] Upload OK for file private.sav',
+    ].join('\n')
+  );
+  await act('games');
+  await act('steamAdd');
+  await page.fill('#steamRoot', steam);
+  await act('scanSteam');
+  assert.match(await text('#steamCatalog'), /2 个游戏库/);
+  await page.fill('#steamSearch', '星河');
+  await act('selectSteam');
+  assert.equal(await page.inputValue('#steamLink'), '555');
+  assert.doesNotMatch(await text('#steamPicked'), /1234567|8876543/);
+  assert.equal(await page.inputValue('#steamAccount'), '');
+  await click('#doAction');
+  assert.match(await text('#deskDialogError'), /账号/);
+  await page.selectOption('#steamAccount', '1234567');
+  await widths('steam-library');
+  await click('#doAction');
+  assert.equal(await page.locator('#steamPathsList option').count(), 2);
+  await page.selectOption('#steamPathsList', slot);
+  assert.equal(await page.inputValue('#steamPath'), slot);
+  await click('#doAction');
+  assert.equal(active().steam.name, '星河车站');
+  assert.equal(active().path, slot);
+  assert.equal(active().steam.account, '1234567');
+  await act('steamRead');
+  assert.match(await text('#steamMatch'), /一致/);
+  assert.doesNotMatch(await text('#deskDialogBody'), /private.sav|76543/);
+  await widths('steam-history');
+  await act('showSteamLog');
+  assert.equal(await page.inputValue('#game'), '555');
+  assert.match(await text('#timeline'), /game.sav/);
+  assert.doesNotMatch(await text('#timeline'), /private.sav/);
+  await click('#libraryTab');
+  write(cachePath, record.replace(hash, '1'.repeat(40)));
+  await act('steamRead');
+  assert.match(await text('#steamMatch'), /记录不同/);
+  await click('#deskClose');
+  write(cachePath, record.replace('555', '556'));
+  await act('steamRead');
+  assert.match(await text('#steamMatch'), /AppID/);
+  await click('#deskClose');
+  await act('steamRead');
+  await act('steamBind');
+  await page.fill('#steamLink', 'https://store.steampowered.com/app/556/another/');
+  await click('#doAction');
+  assert.match(await text('#deskDialogError'), /不符/);
+  await page.fill('#steamLink', 'https://store.steampowered.com/app/555/Station/');
+  await click('#doAction');
+  assert.equal(active().steam.appID, '555');
+  assert.equal(active().steam.account, '1234567');
+  assert.equal(read(slot), sample);
+  console.log(
+    'OK · second Steam drive, explicit account, app-filtered logs, SHA comparison, links, profile guard'
+  );
 }

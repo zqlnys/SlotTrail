@@ -18,7 +18,7 @@ func (t transaction) paths(p Profile) (string, string) {
 	return base + "-original", base + "-incoming"
 }
 func matches(p Profile, path string, expected Content) bool {
-	actual, e := scan(p, path, "")
+	actual, e := scanMode(p, path, "", expected.Raw)
 	return e == nil && actual.Hash == expected.Hash && actual.Primary == expected.Primary
 }
 func exists(path string) bool { _, e := os.Lstat(path); return !os.IsNotExist(e) }
@@ -33,6 +33,9 @@ func (s *Store) check(step string) error {
 // library commit have both succeeded. The journal makes interruption recoverable.
 func (s *Store) replace(next state, before, after Content) error {
 	p := *s.data.profile(next.Active)
+	if after.Raw {
+		return fault("unsafe-copy")
+	}
 	if before.Hash == after.Hash {
 		if !matches(p, p.Path, before) {
 			return fault("changed")
@@ -102,7 +105,7 @@ func (s *Store) replace(next state, before, after Content) error {
 	if e = s.check("published"); e != nil {
 		return e
 	}
-	if !matches(p, p.Path, after) {
+	if !matches(p, p.Path, after) || !s.healthFor(p, p.Path, after, true).publishable() {
 		return rollback(fault("changed"))
 	}
 	if e = s.commit(next); e != nil {

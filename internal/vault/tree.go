@@ -61,19 +61,24 @@ func unsafeName(n string) bool {
 }
 
 type Profile struct {
-	ID      string   `json:"id"`
-	Path    string   `json:"path"`
-	Game    string   `json:"game"`
-	Name    string   `json:"name"`
-	Main    string   `json:"main"`
-	Dir     bool     `json:"dir"`
-	Format  string   `json:"format"`
-	Auto    bool     `json:"auto"`
-	Watch   bool     `json:"watch"`
-	Entries []Entry  `json:"entries"`
-	Session *Session `json:"session,omitempty"`
+	Alias   string       `json:"alias,omitempty"`
+	Pinned  bool         `json:"pinned,omitempty"`
+	Binding SteamBinding `json:"steam"`
+	Last    *Receipt     `json:"last,omitempty"`
+	ID      string       `json:"id"`
+	Path    string       `json:"path"`
+	Game    string       `json:"game"`
+	Name    string       `json:"name"`
+	Main    string       `json:"main"`
+	Dir     bool         `json:"dir"`
+	Format  string       `json:"format"`
+	Auto    bool         `json:"auto"`
+	Watch   bool         `json:"watch"`
+	Entries []Entry      `json:"entries"`
+	Session *Session     `json:"session,omitempty"`
 }
 type Content struct {
+	Raw      bool   `json:"raw,omitempty"`
 	Hash     string `json:"hash"`
 	Primary  string `json:"primary"`
 	Bytes    int64  `json:"bytes"`
@@ -184,14 +189,14 @@ func profileID(path string) string { return fmt.Sprintf("%x", sha256.Sum256([]by
 func identify(path string) (Profile, error) {
 	p := Profile{Path: path, Name: filepath.Base(path), Dir: directory(path), Auto: true, Entries: []Entry{}}
 	if p.Dir {
-		if regular(filepath.Join(path, "level.dat")) {
+		if worldLayout(path) {
 			p.Game = "minecraft"
 			p.Main = "level.dat"
 			p.Format = "java"
 			if directory(filepath.Join(path, "db")) {
 				p.Format = "bedrock"
 			}
-		} else if farm.MatchString(p.Name) && regular(filepath.Join(path, "SaveGameInfo")) {
+		} else if farm.MatchString(p.Name) && farmLayout(path, p.Name) {
 			p.Game = "stardew"
 			p.Main = p.Name
 			p.Format = "farm"
@@ -207,11 +212,12 @@ func identify(path string) (Profile, error) {
 		}
 		if strings.HasPrefix(p.Format, ".rws") {
 			p.Game = "rimworld"
+		} else if p.Format == ".sav" && (hasTTDHeader(path) || strings.EqualFold(filepath.Base(filepath.Dir(path)), "save") && strings.EqualFold(filepath.Base(filepath.Dir(filepath.Dir(path))), "openttd")) {
+			p.Game = "openttd"
 		}
 	}
-	if e := validate(p, path, false); e != nil {
-		return p, e
-	}
+	// A recognized slot can be registered even if its contents need repair.
+	// Validation still applies to every import and every publication.
 	p.ID = profileID(path)
 	return p, nil
 }
@@ -267,7 +273,7 @@ func validate(p Profile, path string, source bool) error {
 		if e != nil || !xmlRoot(data, "savegame") {
 			return fault("format")
 		}
-	case "other":
+	case "openttd", "other":
 		if st.Size() <= 0 {
 			return fault("empty")
 		}
@@ -283,6 +289,9 @@ type entryInfo struct {
 }
 
 func enumerate(base string, dir bool) ([]entryInfo, error) {
+	return walkEntries(base, dir, false)
+}
+func walkEntries(base string, dir, raw bool) ([]entryInfo, error) {
 	var list []entryInfo
 	var total int64
 	add := func(name string, fi fs.FileInfo) error {
@@ -309,6 +318,9 @@ func enumerate(base string, dir bool) ([]entryInfo, error) {
 		if !fi.Mode().IsRegular() {
 			return nil, fault("link")
 		}
+		if raw && fi.Size() == 0 {
+			return []entryInfo{{"data", fi}}, nil
+		}
 		return listAppend(list, fi)
 	}
 	if !directory(base) {
@@ -328,7 +340,10 @@ func enumerate(base string, dir bool) ([]entryInfo, error) {
 		if err != nil || !filepath.IsLocal(rel) {
 			return fault("path")
 		}
-		fi, err := d.Info()
+		// Ask for the individual path's metadata. A directory enumeration may
+		// report a volume/file ID different from the handle used for copying
+		// on Windows filesystems and compatibility layers.
+		fi, err := os.Lstat(path)
 		if err != nil {
 			return err
 		}
@@ -349,17 +364,25 @@ func listAppend(list []entryInfo, fi fs.FileInfo) ([]entryInfo, error) {
 // scan streams complete bytes, includes names and empty directories, and optionally copies
 // them into a fresh destination. File order is deterministic across restarts.
 func scan(p Profile, base, dest string) (Content, error) {
-	if e := validate(p, base, false); e != nil {
-		return Content{}, e
+	return scanMode(p, base, dest, false)
+}
+
+// Raw mode is used only for diagnostics and preserving the exact pre-repair
+// bytes. It keeps the same path, size, link and stable-read checks as scan.
+func scanMode(p Profile, base, dest string, raw bool) (Content, error) {
+	if !raw {
+		if e := validate(p, base, false); e != nil {
+			return Content{}, e
+		}
 	}
-	list, e := enumerate(base, p.Dir)
+	list, e := walkEntries(base, p.Dir, raw)
 	if e != nil {
 		return Content{}, e
 	}
-	if len(list) == 0 {
+	if len(list) == 0 && !raw {
 		return Content{}, fault("empty")
 	}
-	var result Content
+	result := Content{Raw: raw}
 	h := sha256.New()
 	fmt.Fprintf(h, "SlotTrail/1\x00%s\x00", p.Format)
 	sourceDir := base
@@ -420,7 +443,7 @@ func scan(p Profile, base, dest string) (Content, error) {
 			}
 		}
 	}
-	if result.Primary == "" {
+	if result.Primary == "" && !raw {
 		return result, fault("format")
 	}
 	result.Hash = hex.EncodeToString(h.Sum(nil))
@@ -471,3 +494,6 @@ func copyOne(root *os.Root, name string, fi fs.FileInfo, target string, write bo
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
+
+// File types accepted by the desktop picker and bounded Steam discovery.
+func SaveName(name string) bool { return !unsafeName(name) && fileFormat(name, false) != "" }

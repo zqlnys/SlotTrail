@@ -1,16 +1,31 @@
 # SlotTrail
 
-Local save backups, in-game trials and Steam Cloud log comparison.
+Check a damaged save, try a repair on a separate copy and keep the file you replace. Browse local Steam libraries and compare versions in-game.
 
 [简体中文](docs/README.zh-CN.md) · [桌面版操作指南](docs/Desktop.zh-CN.md) · [Validation](docs/evidence.md) · [Add a reader](CONTRIBUTING.md)
 
-## Desktop 0.3.0
+## Desktop 0.4.0
 
 Extract the package for your CPU. Run `SlotTrail.exe` on Windows or `./SlotTrail` on macOS and Linux. The interface opens in your browser on a private loopback address. Keep the terminal open, keep its URL private and exit with Ctrl+C. Builds are unsigned and have no Apple notarization. Start with spare copies.
 
+### Check a save and recover it
+
+1. Exit the game, pause cloud sync and make an independent copy. Select the slot and choose **Check save**. Use **Check all** to verify backups for this slot. Archives are matched to their original SHA-256 fingerprints. Structure checks are format-specific.
+2. Choose **Try repair**. Inspect the source and in-game progress before applying anything. A missing trailer can sometimes be regenerated from a complete payload. If only an earlier save is available, the app labels this as a rollback. With no usable source, the game files stay untouched.
+3. Confirm the destination to apply a copy. SlotTrail stores the displaced files first, then reads back the installed slot. A damaged original is kept indefinitely for inspection and ZIP export. An unused candidate expires after 72 hours. Once applied, both versions are kept. **Undo restore** requires a usable previous copy and an unchanged destination.
+4. Load the slot in the game, save under another name and reopen it before resuming sync. Matching bytes and valid structure alone cannot establish compatibility with a game version, account or mod set.
+
+![Repairing a copy of a test save](docs/repair.png)
+
+The desktop checker reads Stardew Valley XML and paired metadata, RimWorld XML and gzip saves, Minecraft Java and Bedrock metadata, Java region indexes, and common OpenTTD formats. Unrecognized formats and oversized payloads get limited checks. The detailed parser handles up to 96 MiB per main file and 128 MiB after expansion. Bedrock database contents are outside the check. If an archived copy is damaged, **Try backup repair** requires an exact match to the original slot fingerprint and preserves the damaged source.
+
+**Games** supports search, custom names, pinned slots and local Steam installation discovery. Choose an account when needed. Use a numeric AppID or a Steam game link. Cache comparisons use the chosen account. Cloud log events can span accounts on this computer. SlotTrail reads local records only. The [test report](docs/verification.zh-CN.md) covers real OpenTTD loads and re-saves, ten public format samples, and Steam fixtures.
+
+### Manage saves and try two versions
+
 ![Live review of two temporary save files read by a separate test scene](docs/live-review.png)
 
-1. **Library** · Select the game's active slot. Use one complete Stardew Valley farm with its matching main file and `SaveGameInfo`, a Minecraft Java or Bedrock world folder, a RimWorld `.rws` or `.rws.gz` file, or a supported single file like `.sav`, `.ess` or `.sl2`. Use trusted saves for the same game, edition, slot and account. A file extension cannot establish compatibility.
+1. **Library** · Select the game's active slot. Use one complete Stardew Valley farm with its matching main file and `SaveGameInfo`, a Minecraft Java or Bedrock world folder, a RimWorld `.rws` or `.rws.gz` file, an OpenTTD `.sav`, or a supported single file like `.sav`, `.ess` or `.sl2`. Use trusted saves for the same game, edition, slot and account. A file extension cannot establish compatibility.
 2. **Save now** · Save inside the game first. This button archives the files already written to disk. Give the backup a label. To install a backup, exit the game, pause cloud sync, select **Restore** and check the target path before confirming.
 3. **Backups** · Auto retains the displaced save permanently before ordinary restores. Manual mode asks at restore time and keeps unarchived versions for 72 hours. The separate in-game backup checkbox tracks the active slot while the program runs. It keeps the last five stable copies and pauses during live review. Each poll is four seconds apart. Changes between polls can be missed. Pin a copy for permanent storage.
 4. **Live review** · Pick two existing versions or import backups. Protect both candidates and the original slot before testing. Load A, launch the installed game and select the slot in-game. Optionally share just that window to take a screenshot. Exit the game and end the trial to restore the original. Repeat for B. During-trial saves stay in Backups for 72 hours. The screenshot above uses an isolated test scene.
@@ -20,11 +35,13 @@ Review progress uses only the primary file. A world backup, restore or trial cov
 
 ### Recovery and storage
 
+Before upgrading from 0.3.0, close the program and make a separate copy of the entire library. Keep the original copy if you need to downgrade. The older version may reject newer records. Include all `objects` subfolders, including restored `verified` copies.
+
 A stopped trial can leave its test copy installed. Restart using the same library, close the game and finish or cancel the session. If the slot is missing, keep all protected copies and use **Recreate** on a vacant path. Single-file recreation needs a file system with hard-link support. Export a ZIP for independent recovery. If interrupted publication encounters unrelated changes, the app stops. Preserve the library including `library.json`, `objects`, `move.json` if present, and all `.slottrail-*` siblings.
 
-Defaults are `%LOCALAPPDATA%\SlotTrail\Library` on Windows, `~/Library/Application Support/SlotTrail/Library` on macOS and `$XDG_CONFIG_HOME/SlotTrail/Library` on Linux (usually `~/.config/SlotTrail/Library`). Use `--library <absolute path>` to choose a different location outside the save tree. `--no-open` prints a private link, `--notices` shows the Go license. Backups contain private data. The service only listens on 127.0.0.1. Launchers and games may have their own network behavior.
+Defaults are `%LOCALAPPDATA%\SlotTrail\Library` on Windows, `~/Library/Application Support/SlotTrail/Library` on macOS and `$XDG_CONFIG_HOME/SlotTrail/Library` on Linux (usually `~/.config/SlotTrail/Library`). Use `--library <absolute path>` to choose a different location outside the save tree. `--no-open` prints a private link, `--notices` shows the Go and XZ licenses. Backups contain private data. The service only listens on 127.0.0.1. Launchers and games may have their own network behavior.
 
-Build with Go 1.25+ and the standard library. Node.js 22+ is required for the npm commands. UI suites additionally require Playwright and Chromium. `CHROMIUM` can select a custom executable. The capture suite uses a full Chromium build selected by `FULL_CHROMIUM`.
+Build with Go 1.25+ and the XZ module pinned in `go.sum`. Use `go mod download` before building offline. Node.js 22+ is required for the npm commands. UI suites additionally require Playwright and Chromium. `CHROMIUM` can select a custom executable. The capture suite uses a full Chromium build selected by `FULL_CHROMIUM`.
 
 ```sh
 go test ./...

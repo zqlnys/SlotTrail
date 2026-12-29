@@ -17,6 +17,8 @@
     size,
     openDesktop,
     showManagedFiles,
+    showSteamLog,
+    eventName,
     progress,
     inWorker,
     mode,
@@ -58,11 +60,15 @@
         minecraft: 'Minecraft',
         rimworld: 'RimWorld',
         other: tr('本地游戏', 'Local game'),
+        steam: 'Steam',
+        openttd: 'OpenTTD',
       })[game] || game;
     const kinds = {
       manual: ['手动存档', 'Manual save'],
       game: ['游戏自动备份', 'In-game backup'],
       original: ['实况前存档', 'Before review'],
+      repair: ['恢复副本', 'Recovery copy'],
+      quarantine: ['写回前原件', 'Original before restore'],
       previous: ['覆盖前备份', 'Before overwrite'],
       retained: ['保留版本', 'Kept version'],
       unchosen: ['未选版本', 'Other version'],
@@ -86,6 +92,32 @@
       `<option value="${esc(value)}" ${selected ? 'selected' : ''}>${esc(label)}</option>`;
     const attr = (id) => 'data-id="' + esc(id) + '"';
     const errors = {
+      'wrong-archive': [
+        '与入库记录不一致，未采用这份文件。',
+        'This copy differs from the archived snapshot.',
+      ],
+      replica: [
+        '已修复的备份再次损坏。保留备份目录，改用其他版本。',
+        'The replica is damaged too. Keep the backup folder and use a different version.',
+      ],
+      'unsafe-copy': [
+        '这份存档没有通过校验，已停止写入。',
+        'The save failed validation. No changes made.',
+      ],
+      'not-damaged': ['没有发现可修复的问题。', 'No repairable issue found.'],
+      unrepairable: [
+        '没有找到可用的副本。原件未修改。',
+        'No usable copy found. The original is unchanged.',
+      ],
+      'wrong-app': ['这个 AppID 与当前游戏不符。', 'This AppID belongs to a different game.'],
+      'steam-root': [
+        '未找到 Steam。请选择含 steamapps 或 userdata 的 Steam 目录。',
+        'Select the Steam folder containing steamapps or userdata.',
+      ],
+      'steam-account': [
+        '请选择与这份存档对应的 Steam 账号。',
+        'Choose the Steam account for this save.',
+      ],
       library: [
         '备份索引发生变化。请关闭程序并检查备份库，保留所有原文件。',
         'The backup index changed. Exit, inspect the library and preserve all files.',
@@ -197,6 +229,37 @@
       ],
       phase: ['进度实况状态已变化，请刷新。', 'Review state changed. Refresh to continue.'],
     };
+    const tools = {
+      $,
+      tr,
+      esc,
+      time,
+      button,
+      option,
+      attr,
+      bytes,
+      view: () => state,
+      name,
+      profile,
+      entry,
+      title,
+      show,
+      close,
+      footer,
+      api,
+      update,
+      render,
+      remaining,
+      errors,
+      notice,
+      matchPair,
+      inWorker,
+      showSteamLog,
+      eventName,
+      openDesktop,
+    };
+    const inspect = root.SlotInspector(tools),
+      games = root.SlotGames(tools);
     function notice(value = '', bad = false) {
       const el = dialog.open ? $('deskDialogError') : $('deskNotice');
       el.hidden = !value;
@@ -273,9 +336,15 @@
       }
       const v = profile();
       if (v && !session()) {
-        if (!entry(choiceA)) choiceA = 'live';
-        if (!entry(choiceB) || choiceB === choiceA || entry(choiceB)?.hash === entry(choiceA)?.hash) {
-          choiceB = v.entries.find((x) => x.hash !== entry(choiceA)?.hash)?.id || '';
+        if (!entry(choiceA) || inspect.blocked(entry(choiceA))) choiceA = 'live';
+        if (
+          !entry(choiceB) ||
+          inspect.blocked(entry(choiceB)) ||
+          choiceB === choiceA ||
+          entry(choiceB)?.hash === entry(choiceA)?.hash
+        ) {
+          choiceB =
+            v.entries.find((x) => x.hash !== entry(choiceA)?.hash && !inspect.blocked(x))?.id || '';
         }
       }
     }
@@ -294,6 +363,7 @@
     function close() {
       if (dialog.open) dialog.close();
       confirmTask = null;
+      games.clear();
       dialog.dataset.action = '';
       $('deskDialogBody').replaceChildren();
     }
@@ -309,6 +379,7 @@
     const pathHint = () => `<div class="knownPaths">
     <div><b>${tr('星露谷物语', 'Stardew Valley')}</b><span>${tr('单个农场目录，含 SaveGameInfo', 'One farm folder with SaveGameInfo')}</span></div>
     <div><b>RimWorld</b><span>${tr('选 .rws 或 .rws.gz 文件', 'Select a .rws or .rws.gz file')}</span></div>
+    <div><b>OpenTTD</b><span>${tr('选 save 目录下的 .sav', 'Select a .sav in the save folder')}</span></div>
     <div><b>Minecraft</b><span>${tr('单个世界目录，含 level.dat', 'One world folder with level.dat')}</span></div>
     <div><b>${tr('其他游戏', 'Other games')}</b><span>.sav · .sl2 · .ess · .srm · .rpgsave</span></div></div>`;
     function pathForm(importing) {
@@ -316,7 +387,7 @@
       return `<div class="deskForm"><div class="line">
     ${!importing || !v.dir ? button('filePath', tr('选择文件', 'Choose file'), 'btn', '', 'file') : ''}
     ${!importing || v.dir ? button('dirPath', tr('选择目录', 'Choose folder'), 'btn', '', 'folder') : ''}
-    ${!importing ? button('scan', tr('查找本机存档', 'Find game saves'), 'link') : ''}
+    ${!importing ? button('scan', tr('查找本机存档', 'Find game saves'), 'link') + button('steamAdd', tr('从 Steam 添加', 'Add from Steam'), 'link') : ''}
     </div>
     <div id="foundPaths" hidden></div>
     <label for="slotPath">${importing ? tr('备份来源', 'Source') : tr('游戏正在使用的存档', 'Active game save')}</label>
@@ -340,10 +411,19 @@
         play = mode() === 'play';
       const selector = state?.profiles.length
         ? `<select id="profileList" aria-label="${tr('当前游戏存档', 'Current game save')}" ${session() ? 'disabled' : ''}>
-     ${state.profiles.map((p, i) => option(p.id, i + 1 + ' · ' + name(p.game) + ' / ' + p.name, p.id === v?.id)).join('')}</select>`
+     ${games
+       .list()
+       .map((p, i) =>
+         option(
+           p.id,
+           (p.pinned ? '★ ' : i + 1 + ' · ') + games.gameName(p) + ' / ' + games.slotName(p),
+           p.id === v?.id
+         )
+       )
+       .join('')}</select>`
         : '';
       return `<div class="deskHeading"><h1 id="deskTitle">${play ? tr('进度实况', 'Live review') : tr('存档管理', 'Save library')}</h1>
-   <div class="line">${selector}${v && !session() ? button('add', tr('添加存档', 'Add save'), 'btn', '', 'folder') : ''}${state ? button('refresh', tr('刷新', 'Refresh'), 'subtle', '', 'turn') : ''}</div></div>`;
+   <div class="line">${selector}${v && !session() ? button('games', tr('游戏管理', 'Games'), 'subtle') : ''}${v && !session() ? button('add', tr('添加存档', 'Add save'), 'btn', '', 'folder') : ''}${state ? button('refresh', tr('刷新', 'Refresh'), 'subtle', '', 'turn') : ''}</div></div>`;
     }
     function onboarding() {
       return `<div class="panel firstSave">
@@ -360,9 +440,10 @@
         live = state.live;
       return `<article class="panel slotCard">
     <div class="slotInfo">
-    <div class="line"><span class="slotDot ${live ? '' : 'missing'}"></span><small>${tr('当前存档', 'Active save')}　/　${esc(name(v.game))}${v.game === 'minecraft' ? ' · ' + (v.format === 'java' ? 'Java' : 'Bedrock') : ''}</small></div>
-    <h2>${esc(v.name)}</h2><code>${esc(v.path)}</code>
-    <p class="meta">${live ? esc([time(live.modified), bytes(live.bytes), live.files + tr(' 个文件', ' files'), short(live.hash)].join('　·　')) : esc(tr(...(errors[state.issue] || errors.missing)))}</p></div>
+    <div class="line"><span class="slotDot ${live ? '' : 'missing'}"></span><small>${tr('当前存档', 'Active save')}　/　${esc(v.steam?.name || name(v.game))}${v.game === 'minecraft' ? ' · ' + (v.format === 'java' ? 'Java' : 'Bedrock') : ''}</small></div>
+    <h2>${esc(v.alias || v.name)}</h2><code>${esc(v.path)}</code>
+    ${live ? `<p class="meta">${esc([time(live.modified), bytes(live.bytes), live.files + tr(' 个文件', ' files')].join(' · '))}</p>` : !state.health && !state.vacant ? `<p class="warnText">${esc(tr(...(errors[state.issue] || errors.missing)))}</p>` : ''}
+    ${inspect.brief()}${games.actions()}</div>
     <div class="slotSide">
     <div class="line deskToggle"><span>${tr('备份被覆盖的存档', 'Before overwriting')}</span>
      <div class="switch" role="group" aria-label="${tr('备份模式', 'Backup mode')}">
@@ -393,14 +474,20 @@
         : tr('剩余 ', '') + minutes + tr(' 分钟', ' min left');
     }
     function historyRow(v) {
-      const locked = !!session() || (!state.live && !state.vacant) || v.hash === state.live?.hash;
+      const locked =
+        !!session() ||
+        (!state.live && !state.raw && !state.vacant) ||
+        state.health?.status === 'blocked' ||
+        inspect.blocked(v) ||
+        v.hash === state.live?.hash;
       return `<div class="historyRow">
-     <div><b>${esc(title(v))}</b><small>${esc((v.label ? kindName(v) + '　·　' : '') + time(v.created) + '　·　' + bytes(v.bytes))}</small></div>
+     <div><b>${esc(title(v))}</b>${inspect.history(v)}<small>${esc((v.label ? kindName(v) + '　·　' : '') + time(v.created) + '　·　' + bytes(v.bytes))}</small></div>
      <div class="until ${v.until ? 'temporary' : ''}"><span data-until="${v.until}">${esc(remaining(v))}</span><small>${v.until ? esc(time(v.until) + tr(' 到期', ' expires')) : esc(short(v.hash))}</small></div>
      <div class="line rowActions">
       ${v.until || v.kind === 'game' ? button('pin', tr('长期保留', 'Keep'), 'link', attr(v.id)) : ''}
-      ${button('export', tr('导出', 'Export'), 'link', attr(v.id), 'save')}
-      ${button(state.vacant ? 'recreate' : 'restore', state.vacant ? tr('找回存档', 'Recreate') : v.hash === state.live?.hash ? tr('当前版本', 'Active') : tr('覆盖存档', 'Restore'), 'subtle', attr(v.id) + (locked ? ' disabled' : ''))}
+      ${button('inspectCopy', tr('校验', 'Check'), 'link', attr(v.id))}
+      ${button('export', tr('导出', 'Export'), 'link', attr(v.id) + (inspect.invalid(v) ? ' disabled' : ''), 'save')}
+      ${v.raw || inspect.invalid(v) ? '' : button(state.vacant ? 'recreate' : 'restore', state.vacant ? tr('找回存档', 'Recreate') : v.hash === state.live?.hash ? tr('当前版本', 'Active') : tr('覆盖存档', 'Restore'), 'subtle', attr(v.id) + (locked ? ' disabled' : ''))}
      </div></div>`;
     }
     function library() {
@@ -414,10 +501,10 @@
               ? v.kind === 'game'
               : !v.until && v.kind !== 'game')
       );
-      return `${slotDetails()}
+      return `${slotDetails()}${inspect.receipt()}
      ${session() ? `<p class="trialNotice">${activeTrial() ? tr('当前存档槽正在试玩。请先结束本轮，恢复原档。', 'A trial is active. End it to restore the original.') : tr('两份实况副本已保存。实况结束后可覆盖存档。', 'Both copies are protected. Finish the review to restore other saves.')}</p>` : ''}
      <div class="historyHead"><h2>${tr('备份记录', 'Backups')} <span>${v.entries.length}</span></h2>
-       <div class="line"><select id="historyFilter" aria-label="${tr('筛选备份', 'Filter backups')}">${option('all', tr('全部', 'All'), filter === 'all') + option('temp', tr('3 天内可恢复', 'Temporary'), filter === 'temp') + option('permanent', tr('长期保留', 'Permanent'), filter === 'permanent') + option('game', tr('游戏自动备份', 'In-game backups'), filter === 'game')}</select>
+       <div class="line">${v.entries.length ? button('checkAll', tr('校验全部', 'Check all'), 'link') : ''}<select id="historyFilter" aria-label="${tr('筛选备份', 'Filter backups')}">${option('all', tr('全部', 'All'), filter === 'all') + option('temp', tr('3 天内可恢复', 'Temporary'), filter === 'temp') + option('permanent', tr('长期保留', 'Permanent'), filter === 'permanent') + option('game', tr('游戏自动备份', 'In-game backups'), filter === 'game')}</select>
        ${button('importB', tr('导入存档', 'Import save'), 'btn', session() ? 'disabled' : '', 'folder')}</div></div>
      <div class="panel historyList">
        ${entries.length ? entries.slice(0, rows).map(historyRow).join('') : `<div class="emptyHistory">${icon('box')}<b>${tr('暂无备份', 'No backups')}</b><span>${tr('在游戏里保存进度后，点「手动存档」保留一份。', 'Save in the game first, then select Save now.')}</span></div>`}
@@ -429,7 +516,7 @@
     }
     function candidates() {
       const v = profile();
-      return [...(state.live ? [entry('live')] : []), ...v.entries];
+      return [...(state.live ? [entry('live')] : []), ...v.entries.filter((v) => !inspect.blocked(v))];
     }
     function selectEntry(side, current) {
       const options = candidates().map((v, i) =>
@@ -568,10 +655,10 @@
     }
     function gameScreen(q) {
       const side = q.phase.toUpperCase(),
-        other = profile().game === 'other';
+        other = profile().game === 'other' && !games.app();
       return `<section class="panel gameScreen">
     <div class="screenHead"><h2>${tr('试玩 ', 'Trial ') + side}</h2><div class="line">
-    ${other ? `<input id="steamID" inputmode="numeric" maxlength="10" aria-label="Steam AppID" placeholder="Steam AppID" value="${esc(appID)}">` : ''}
+    ${other ? `<input id="steamID" maxlength="2048" aria-label="Steam AppID" placeholder="Steam AppID" value="${esc(appID)}">` : ''}
     ${button('launch', other ? tr('从 Steam 启动', 'Launch via Steam') : tr('启动游戏', 'Launch game'), 'btn', '', 'ico-game')}</div></div>
     <p>${tr('在游戏内载入 ', 'Load ')}<strong>${esc(profile().name)}</strong>${tr('。也可自行启动游戏。', ' in the game. You can also launch manually.')}</p>
     <div class="videoSurface" ${stream ? '' : 'hidden'}><video id="windowFeed" playsinline autoplay muted></video></div>
@@ -744,7 +831,7 @@
       return `<label for="slotNote">${tr('备注（选填）', 'Note (optional)')}</label><input id="slotNote" maxlength="72" autocomplete="off" placeholder="${tr('例如，进矿洞前', 'For example, before the mines')}">`;
     }
     function locationBox() {
-      const v = state.live;
+      const v = state.live || state.raw;
       return `<div class="targetBox"><b>${esc(profile().name)}</b><code>${esc(profile().path)}</code>
       ${v ? `<small>${esc(time(v.modified) + ' · ' + bytes(v.bytes) + ' · ' + short(v.hash))}</small>` : ''}</div>`;
     }
@@ -805,6 +892,11 @@
         heading = tr('覆盖存档', 'Restore save');
         description = tr('将以下备份写入当前槽位。', 'Restore this backup to the active slot.');
         action = tr('确认覆盖', 'Restore');
+        if (v.method && op === 'restore') {
+          heading = tr('确认写回', 'Apply this copy');
+          description = inspect.methodName(v.method);
+          action = tr('确认写回', 'Apply copy');
+        }
         if (op === 'recreate') {
           if (!state.vacant) throw new Error('changed');
           heading = tr('找回存档', 'Recreate missing save');
@@ -813,6 +905,14 @@
             'Recreate the save at its original location. Stop if another file appears there.'
           );
           action = tr('确认找回', 'Recreate');
+        }
+        if (inspect.limited(v)) {
+          description +=
+            ' ' +
+            tr(
+              '格式只能部分校验。请确认游戏、版本和账号一致，写回后在游戏内读档。',
+              'Only partial checks are available. Confirm the game, version and account. Load the restored save in the game.'
+            );
         }
         other = `<div class="targetBox fromBox"><b>${esc(title(v))}</b><small>${esc(time(v.created) + ' · ' + bytes(v.bytes) + ' · ' + short(v.hash))}</small></div>`;
       } else if (op === 'trial') {
@@ -851,16 +951,17 @@
           tr('两份实况副本保留 3 天。', 'Both review copies stay available for 3 days.');
         action = tr('结束实况', 'End review');
       } else throw new Error('request');
-      if (op !== 'recreate' && write && !state.live) throw new Error(state.issue || 'missing');
+      if (op !== 'recreate' && write && !state.live && !(op === 'restore' && state.raw))
+        throw new Error(state.issue || 'missing');
       confirmTask = {
         op,
         id: op === 'restore' || op === 'recreate' ? id : q.id,
-        expected: state.live?.hash,
+        expected: state.live?.hash || (op === 'restore' ? state.raw?.hash : undefined),
         side,
       };
       show(
         heading,
-        `<p>${esc(description)}</p>${other}${locationBox()}${op === 'restore' ? archiveOption() : ''}${write ? consent() : ''}${footer('confirm', action)}`,
+        `<p>${esc(description)}</p>${other}${locationBox()}${op === 'restore' ? (state.raw || entry(id)?.method ? `<p>${tr('先长期备份原件，再写回并核对文件指纹。', 'Keep the original permanently, restore the copy and verify its fingerprint.')}</p>` : archiveOption()) : ''}${write ? consent() : ''}${footer('confirm', action)}`,
         op
       );
       enableConfirmation();
@@ -1037,7 +1138,14 @@
         );
         $('slotNote').focus();
       } else if (op === 'decide') decision();
-      else confirmChange(op, id, side);
+      else {
+        if (op === 'restore' || op === 'recreate') {
+          const d = await inspect.check(id);
+          if (!inspect.usable(d)) return inspect.present(d);
+          if (inspect.blocked(entry(id))) throw new Error('changed');
+        }
+        confirmChange(op, id, side);
+      }
     }
     const checking = () => tr('正在核对存档…', 'Checking saves…');
     const storing = () => tr('正在保存并校验副本…', 'Saving and verifying copies…');
@@ -1046,6 +1154,55 @@
       const { desk: op, id, side } = el.dataset;
       notice();
       switch (op) {
+        case 'games':
+        case 'gameEdit':
+        case 'switchGame':
+        case 'saveGameSettings':
+        case 'steamAdd':
+        case 'steamBind':
+        case 'chooseRoot':
+        case 'scanSteam':
+        case 'selectSteam':
+        case 'steamFind':
+        case 'connectSteam':
+        case 'steamFile':
+        case 'steamDir':
+        case 'saveSteam':
+        case 'steamRead':
+        case 'showSteamLog':
+        case 'steamPage':
+        case 'saveFolder':
+        case 'playGame':
+          return run(
+            () => games.action(op, id),
+            ['steamRead', 'scanSteam', 'steamFind'].includes(op)
+              ? tr('正在读取 Steam 本机记录…', 'Reading local Steam files…')
+              : ''
+          );
+        case 'checkAll':
+          return run(inspect.checkAll);
+        case 'repairBackup':
+        case 'rebuildFrom':
+          return run(() => inspect.rebuild(id, op === 'rebuildFrom'), checking());
+        case 'chooseReplica':
+          return run(inspect.chooseReplica);
+        case 'inspectLive':
+        case 'inspectCopy':
+          return run(async () => inspect.present(await inspect.check(id || 'live')), checking());
+        case 'repair':
+          return run(
+            async () => {
+              filter = 'all';
+              rows = 25;
+              await inspect.repair();
+            },
+            tr('正在检查可用的修复方式…', 'Checking recovery options…')
+          );
+        case 'applyCopy':
+        case 'undoRestore':
+          return run(() => reloadBefore(state.vacant ? 'recreate' : 'restore', id), checking());
+        case 'exportOriginal':
+          return run(() => exportSave(id), tr('正在导出原件…', 'Exporting original…'));
         case 'close':
           close();
           break;
@@ -1096,7 +1253,7 @@
           return run(() => api('folder'));
         case 'launch':
           return run(async () => {
-            if (profile().game === 'other' && !/^[1-9][0-9]{0,9}$/.test(appID)) throw new Error('appid');
+            if (profile().game === 'other' && !games.app() && !appID) throw new Error('appid');
             await api('launch', { id: session().id, confirmed: true, appID });
             notice(
               tr(
@@ -1220,6 +1377,7 @@
       });
       parent.addEventListener('change', onChange);
       parent.addEventListener('input', (e) => {
+        games.input(e.target);
         if (e.target.id === 'steamID') appID = e.target.value.trim();
         if (e.target.id === 'slotPath') slotPath = e.target.value;
       });

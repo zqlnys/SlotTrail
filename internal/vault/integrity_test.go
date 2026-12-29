@@ -51,7 +51,7 @@ func TestWorldArchiveAndEditionGuard(t *testing.T) {
 	other := filepath.Join(r.dir, "another", "Bedrock")
 	for _, path := range []string{world, old} {
 		write(t, filepath.Join(path, "level.dat"), "\x0a\x00\x00\x0a\x00\x04Data\x00\x00")
-		write(t, filepath.Join(path, "region", "r.0.0.mca"), "region v1")
+		write(t, filepath.Join(path, "region", "r.0.0.mca"), string(make([]byte, 8192)))
 	}
 	write(t, filepath.Join(world, "playerdata", "hero.dat"), "current player")
 	write(t, filepath.Join(old, "playerdata", "hero.dat"), "older player")
@@ -59,7 +59,8 @@ func TestWorldArchiveAndEditionGuard(t *testing.T) {
 		t.Fatal(e)
 	}
 	write(t, filepath.Join(other, "level.dat"), "\x08\x00\x00\x00\x04\x00\x00\x00\x0a\x00\x00\x00")
-	write(t, filepath.Join(other, "db", "CURRENT"), "metadata")
+	write(t, filepath.Join(other, "db", "CURRENT"), "MANIFEST-000001\n")
+	write(t, filepath.Join(other, "db", "MANIFEST-000001"), "metadata")
 	r.do("connect", Request{Path: world})
 	r.bad("import", Request{Path: other}, "edition")
 	broken := filepath.Join(r.dir, "invalid world")
