@@ -46,6 +46,21 @@ async function shot(page, file) {
       await page.goto(url);
       await page.waitForSelector('#goLog');
       assert.match(await page.textContent('#finding'), /6 天/);
+      assert.match(await page.textContent('.losses'), /Trout Soup/);
+      assert.match(await page.textContent('.gains'), /6 天/);
+      assert.match(await page.textContent('#evidence'), /与副本 B 内容一致/);
+      await page.click('#jumpImpact');
+      await page.click('#keepA');
+      assert.match(await page.textContent('.losses'), /6 天/);
+      assert.match(await page.textContent('.gains'), /Trout Soup/);
+      await page.click('#keepB');
+      const [backup] = await Promise.all([page.waitForEvent('download'), page.click('#rescue')]);
+      const zip = fs.readFileSync(await backup.path());
+      assert.equal(zip.readUInt32LE(0), 0x04034b50);
+      assert(zip.includes(Buffer.from('SHA256SUMS.txt')));
+      if (width === 1360 && process.env.SHOTS)
+        fs.writeFileSync(path.join(process.env.SHOTS, 'example-rescue.zip'), zip);
+      await page.evaluate(() => window.scrollTo(0, 0));
       const suffix = width === 1360 ? '' : '-' + width;
       await checkWidth(page, 'Home');
       await shot(page, 'slottrail' + suffix);
@@ -132,6 +147,33 @@ async function shot(page, file) {
       assert.equal(await page.locator('.pair').count(), 1);
       await page.click('.pair');
       assert.match(await page.textContent('#cards'), /b\.sav/);
+      const [folder] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.click('[data-input="save"][data-side="0"]'),
+      ]);
+      const digest = require('node:crypto').createHash('sha1').update(samples.farm(23)).digest('hex');
+      const cache =
+        '"413150" { "farm" { "size" "' +
+        Buffer.byteLength(samples.farm(23)) +
+        '" "sha" "' +
+        digest +
+        '" }}';
+      await folder.setFiles([
+        mock('farm', samples.farm(23)),
+        mock('farm_old', samples.farm(17)),
+        mock('remotecache.vdf', cache),
+      ]);
+      await page.waitForSelector('#recovery:visible');
+      await page.selectOption('#backupChoice', '0');
+      await page.waitForSelector('#impact:visible');
+      assert.match(await page.textContent('#impactStory'), /If A replaces B/);
+      assert.match(await page.textContent('.losses'), /Trout Soup/);
+      const [localZIP] = await Promise.all([page.waitForEvent('download'), page.click('#rescue')]);
+      const archived = fs.readFileSync(await localZIP.path());
+      assert(archived.includes(Buffer.from('B/farm_old')));
+      assert(!archived.includes(Buffer.from('remotecache.vdf')));
+      await page.selectOption('#backupChoice', '');
+      await checkWidth(page, 'Local recovery');
       await page.click('#demo');
       await page.waitForFunction(() => document.getElementById('session').textContent === 'Example');
       await page.click('#restart');

@@ -1,0 +1,229 @@
+#impact,
+#proof,
+#recovery {
+  padding: 22px 24px;
+  margin-top: 18px;
+}
+#impact h2,
+#proof h2 {
+  font-size: 19px;
+  line-height: 1.35;
+}
+.impactHead,
+.rescueRow,
+#impactStory,
+#recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#recovery label {
+  font-weight: 650;
+}
+#recovery select {
+  max-width: 100%;
+  flex: 1;
+  min-width: min(260px, 100%);
+  text-overflow: ellipsis;
+}
+#recovery .footnote {
+  flex-basis: 100%;
+  margin: 0;
+}
+.keepSwitch {
+  display: flex;
+  gap: 4px;
+  border: 1px solid #384147;
+  border-radius: 10px;
+  background: #111618;
+  padding: 4px;
+}
+.keepSwitch button {
+  padding: 8px 19px;
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 6px;
+  min-height: 36px;
+  font-weight: 650;
+}
+.keepSwitch button:hover {
+  color: #fff;
+}
+#keepB[aria-pressed='true'] {
+  color: #1b2416;
+  background: var(--lime);
+}
+#keepA[aria-pressed='true'] {
+  color: #201831;
+  background: var(--orchid);
+}
+#impactCaption,
+#rescueNote {
+  font-size: 13px;
+  color: var(--dim);
+  margin-top: 3px;
+}
+#impactStory {
+  justify-content: flex-start;
+  color: #cbd3d3;
+  font-size: 14px;
+  margin-top: 17px;
+  gap: 4px 14px;
+  padding-top: 15px;
+  border-top: 1px solid var(--wire);
+}
+#impactStory b {
+  color: var(--ink);
+  font-size: 16px;
+}
+#impactStory.mixed span {
+  color: var(--orange);
+}
+#impactColumns,
+#evidence {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 17px;
+}
+.impactBox,
+.proofSide {
+  min-width: 0;
+  background: #14191b;
+  border: 1px solid #30373c;
+  padding: 14px 18px 10px;
+  border-radius: 11px;
+}
+.impactBox h3,
+.impactBox li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.impactBox h3 {
+  font-size: 14px;
+  margin: 0;
+  padding-bottom: 9px;
+}
+.impactBox h3 span {
+  font: 600 14px var(--mono);
+}
+.impactBox ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.impactBox li {
+  padding: 10px 0;
+  border-top: 1px solid #2a3034;
+  font-size: 14px;
+}
+.impactBox li div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.impactBox li strong {
+  font: 600 14px/1.4 var(--mono);
+  text-align: right;
+  overflow-wrap: anywhere;
+  max-width: 40%;
+}
+.impactBox li small {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.impactBox .link {
+  margin: 4px 0 6px;
+}
+.losses h3,
+.losses strong,
+.proofSide .risk {
+  color: var(--orange);
+}
+.gains h3,
+.gains strong,
+.proofSide.s1 b {
+  color: var(--lime);
+}
+.proofSide.s0 b {
+  color: var(--orchid);
+}
+#impactLimits,
+#proof > .footnote {
+  margin: 13px 0 0;
+  font-size: 12px;
+}
+.rescueRow {
+  margin-top: 18px;
+  justify-content: flex-start;
+  border-top: 1px solid var(--wire);
+  padding-top: 18px;
+}
+.rescueRow #rescueNote {
+  flex: 1;
+  min-width: min(235px, 100%);
+  margin: 0;
+}
+.proofSide {
+  padding-block: 15px;
+}
+.proofSide p {
+  font-size: 14px;
+  color: var(--dim);
+  margin: 7px 0 0;
+  overflow-wrap: anywhere;
+}
+.proofSide p strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.proofSide details,
+.proofSide .mini,
+.proofSide details p {
+  font-size: 12px;
+  color: var(--dim);
+  margin-top: 10px;
+}
+.proofSide summary {
+  cursor: pointer;
+}
+#impact [hidden],
+#impact[hidden],
+#proof[hidden],
+#recovery[hidden] {
+  display: none;
+}
+@media (max-width: 720px) {
+  #impact,
+  #proof,
+  #recovery {
+    padding: 16px;
+  }
+  #impactColumns,
+  #evidence {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .keepSwitch,
+  .rescueRow button {
+    width: 100%;
+  }
+  .keepSwitch button {
+    flex: 1;
+    padding: 7px;
+  }
+  .impactBox,
+  .proofSide {
+    padding-inline: 13px;
+  }
+  .impactBox li strong {
+    font-size: 13px;
+  }
+}

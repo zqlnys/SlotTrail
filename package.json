@@ -1,6 +1,6 @@
 {
   "name": "slottrail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read Steam Cloud log timelines offline and compare save copies without touching the originals.",
   "private": true,
   "bin": {

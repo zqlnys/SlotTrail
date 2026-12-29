@@ -19,7 +19,14 @@
     target = 0,
     cut = 80;
   const tr = (a, b) => (en ? b : a);
-  const sessions = { saves: [[], []], logs: [null, null], offsets: [null, null], demo: false };
+  const sessions = {
+    files: [[], []],
+    caches: [null, null],
+    saves: [[], []],
+    logs: [null, null],
+    offsets: [null, null],
+    demo: false,
+  };
   let pairs = [],
     analysis = null;
   const device = (i) => (i ? 'B' : 'A');
@@ -62,6 +69,10 @@
   }
   function warning(err) {
     const issues = {
+      'cache-invalid': tr(
+        '请选择单个不超过 4 MiB 的 Steam remotecache.vdf。',
+        'Select one Steam remotecache.vdf up to 4 MiB.'
+      ),
       'log-limit': tr(
         '日志超过 16 MiB 或 60,000 个事件。请粘贴问题时段的完整行。',
         'Log exceeds 16 MiB or 60,000 events. Paste the relevant complete lines.'
@@ -97,9 +108,12 @@
     for (const el of document.querySelectorAll('[data-input],#restart,#demo,#saveTab,#logTab,#lang'))
       el.disabled = state;
     $('notice').setAttribute('aria-busy', String(state));
+    $('backupChoice').disabled = state;
   }
   function empty() {
     sessions.saves = [[], []];
+    sessions.files = [[], []];
+    sessions.caches = [null, null];
     sessions.logs = [null, null];
     sessions.offsets = [null, null];
     sessions.demo = false;
@@ -121,6 +135,8 @@
       const data = await Promise.all(examples.saves().map((save) => S.readSet([save])));
       empty();
       sessions.saves = data;
+      sessions.files = examples.saves().map((file) => [file]);
+      sessions.caches = [0, 1].map(() => S.cache.read(examples.cacheText(data[1][0])));
       sessions.logs = examples.logs.map(S.parseLog);
       sessions.demo = true;
       pairs = S.pair(...data);
@@ -135,11 +151,12 @@
     }
   }
   async function inWorker(type, items) {
-    const main = () => (type === 'save' ? S.readSet(items) : S.parseLog(items));
+    const main = () =>
+      type === 'rescue' ? S.rescue.build(items) : type === 'save' ? S.readSet(items) : S.parseLog(items);
     const sources = [...document.querySelectorAll('script[data-reader]')].map((el) => el.textContent);
-    if (sources.length !== 3 || !window.Worker) return main();
+    if (sources.length !== 6 || !window.Worker) return main();
     const handler =
-      'self.onmessage=async ({data:{type,items}})=>{try{const value=type==="save"?await self.SlotTrail.readSet(items):self.SlotTrail.parseLog(items);postMessage({value})}catch(e){postMessage({error:e.message})}}';
+      'self.onmessage=async ({data:{type,items}})=>{try{const value=type==="rescue"?await self.SlotTrail.rescue.build(items):type==="save"?await self.SlotTrail.readSet(items):self.SlotTrail.parseLog(items);postMessage({value})}catch(e){postMessage({error:e.message})}}';
     const url = URL.createObjectURL(new Blob([...sources, handler], { type: 'text/javascript' }));
     let worker;
     try {
@@ -172,7 +189,19 @@
     note(tr('正在本机读取副本 ', 'Reading local copy ') + device(i) + ' …');
     try {
       if (!items.length) throw new Error('empty');
-      let result;
+      let result,
+        cache = null;
+      if (type === 'cache' || type === 'save') {
+        const cacheFiles =
+          type === 'cache' ? items : items.filter((f) => /^remotecache\.vdf$/i.test(f.name));
+        if (cacheFiles.length) {
+          if (cacheFiles.length !== 1 || cacheFiles[0].size > S.cache.limit)
+            throw new Error('cache-invalid');
+          cache = S.cache.read(await cacheFiles[0].text());
+          items = items.filter((f) => f !== cacheFiles[0]);
+          if (!items.length) type = 'cache';
+        }
+      }
       if (type === 'save') {
         // Copy the relative path alongside each File. Some browsers drop webkitRelativePath in a worker.
         const named = items.map((f) => ({
@@ -183,15 +212,25 @@
           lastModified: f.lastModified,
         }));
         result = await inWorker('save', named);
-      } else {
+      } else if (type !== 'cache') {
         if (type === 'log' && items[0].size > S.logLimits.bytes) throw new Error('log-limit');
         const text = type === 'log' ? await items[0].text() : items;
         result = await inWorker('log', text);
         if (!result.events.length) throw new Error('log-empty');
       }
       if (sessions.demo) empty();
-      logMode = type !== 'save';
-      if (type === 'save') {
+      logMode = type === 'log' || type === 'paste';
+      if (cache) sessions.caches[i] = cache;
+      if (type === 'cache') {
+        if (!sessions.saves[i].length)
+          note(
+            tr(
+              '已读入缓存。请选择同一设备的存档。',
+              'Cache loaded. Choose the save from the same device.'
+            )
+          );
+      } else if (type === 'save') {
+        sessions.files[i] = items;
         sessions.saves[i] = result;
         selected = 0;
         pairs = S.pair(...sessions.saves);
@@ -208,7 +247,7 @@
         $('eventFilter').value = $('deviceFilter').value = 'all';
         cut = 80;
       }
-      note();
+      if (type !== 'cache' || sessions.saves[i].length) note();
       refresh();
       if ($('dialog').open) $('dialog').close();
     } catch (e) {
@@ -289,7 +328,7 @@
     $('logTab').setAttribute('aria-pressed', String(logMode));
     $('headline').textContent = logMode
       ? tr('Steam 同步了哪些文件？', 'What did Steam sync?')
-      : tr('哪份存档进度更远？', 'Which save is further along?');
+      : tr('只留一份，会失去什么？', 'What changes if you keep one save?');
     $('subtitle').textContent = logMode
       ? tr(
           '导入一台或两台设备的 cloud_log.txt，查看每个文件的同步回执。',
@@ -433,6 +472,7 @@
     $('pathFilter').placeholder = tr('按路径查找', 'Find a path');
     renderPairs();
     finding(pair);
+    preview.show(pair);
   }
   function finding(row) {
     let h = tr('先保护两个版本', 'Protect both copies first'),
@@ -484,7 +524,7 @@
           : tr('游戏进度读数相同，文件内容不同', 'Same progress field, different content');
         if (row.ahead && game === 'stardew')
           h = tr(
-            row.ahead + ' 的存档多玩了 ' + Math.abs(row.delta) + ' 天',
+            row.ahead + ' 的游戏日期领先 ' + Math.abs(row.delta) + ' 天',
             row.ahead + ' is ' + Math.abs(row.delta) + ' in-game days ahead'
           );
         body =
@@ -524,7 +564,11 @@
       esc(h) +
       '</h2><p>' +
       esc(body) +
-      '</p></div><button class="subtle" id="goLog">' +
+      '</p></div>' +
+      (row?.a && row?.b && row.status === 'changed'
+        ? '<button class="subtle" id="jumpImpact">' + tr('预演覆盖', 'See changes') + '</button>'
+        : '') +
+      '<button class="subtle" id="goLog">' +
       (allowLog && sessions.logs.some(Boolean)
         ? tr('看同步记录', 'Check receipts')
         : tr('查看日志', 'Steam logs')) +
@@ -853,6 +897,21 @@
         '</button>'
     );
   }
+  const preview = globalThis.SlotPreview({
+    S,
+    $,
+    esc,
+    tr,
+    sep,
+    time,
+    progress,
+    eventName,
+    sessions,
+    goLog,
+    buildRescue: (items) => inWorker('rescue', items),
+    busySet,
+    isBusy: () => busy,
+  });
   function refresh() {
     heading();
     renderCards();
@@ -1092,12 +1151,12 @@
       refresh();
     }
   };
-  for (const type of ['log', 'folder', 'save']) {
+  for (const type of ['log', 'folder', 'save', 'cache']) {
     const el = $(type + 'Input');
     el.onchange = () => {
       const files = [...el.files];
       el.value = '';
-      if (files.length) loadData(target, type === 'log' ? 'log' : 'save', files);
+      if (files.length) loadData(target, type === 'folder' ? 'save' : type, files);
     };
   }
   document.addEventListener('click', (e) => {
@@ -1141,6 +1200,7 @@
       }
     }
     if (el.id === 'goLog') goLog();
+    if (el.id === 'jumpImpact') $('impact').scrollIntoView({ block: 'start' });
   });
   for (const type of ['drop', 'dragover'])
     document.addEventListener(type, (e) => {

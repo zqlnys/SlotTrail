@@ -4,10 +4,10 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const api = require('../src/core.js');
 const samples = require('../src/samples.js');
-const help = `SlotTrail 0.1.0
+const help = `SlotTrail 0.2.0
   slottrail --demo
   slottrail --a cloud_log.txt [--b cloud_log.txt] [--app 413150] [--file NAME]
-  slottrail --save-a COPY --save-b COPY [--json]
+  slottrail --save-a COPY --save-b COPY [--keep A|B] [--cache-a VDF] [--cache-b VDF] [--json]
   slottrail --a LOG --b LOG --tz-a 480 --tz-b 0 --json
 
 You may combine a pair of saves with logs. Time offsets are minutes east of UTC.
@@ -23,13 +23,16 @@ function parse(args) {
     const arg = args[i];
     if (arg === '-h' || arg === '--help') return { help: true };
     if (arg === '--demo' || arg === '--json') opt[arg.slice(2)] = true;
-    else if (/^--(a|b|file|app|tz-a|tz-b|save-a|save-b)$/.test(arg)) {
+    else if (/^--(a|b|file|app|tz-a|tz-b|save-a|save-b|cache-a|cache-b|keep)$/.test(arg)) {
       const value = args[++i];
       if (!value || value.startsWith('--')) usage();
       opt[arg.slice(2)] = value;
     } else usage();
   }
   if (opt.app && !/^\d{1,10}$/.test(opt.app)) usage();
+  if (opt.keep && !['A', 'B'].includes(opt.keep)) usage();
+  if ((opt['cache-a'] || opt['cache-b']) && (!opt['save-a'] || opt.demo)) usage();
+  if (opt.keep && !opt.demo && !opt['save-a']) usage();
   if (opt.demo && (opt.a || opt.b || opt['save-a'] || opt['save-b'])) usage();
   if (!opt.demo && !opt.a && !opt.b && !opt['save-a']) usage();
   if (Boolean(opt['save-a']) !== Boolean(opt['save-b'])) usage();
@@ -60,12 +63,20 @@ async function main() {
     return;
   }
   let logs = [null, null],
+    caches = [null, null],
     saves = [];
   if (args.demo) {
     logs = samples.logs.map(api.parseLog);
     saves = await Promise.all(samples.saves().map((f) => api.readSave(f.name, f.bytes, f.lastModified)));
+    caches = [0, 1].map(() => api.cache.read(samples.cacheText(saves[1])));
   } else {
     for (const [i, key] of ['a', 'b'].entries()) {
+      if (args['cache-' + key]) {
+        const file = args['cache-' + key];
+        const stat = await fs.stat(file);
+        if (!stat.isFile() || stat.size > api.cache.limit) throw new Error('cache-invalid');
+        caches[i] = api.cache.read(await fs.readFile(file, 'utf8'));
+      }
       if (args[key]) logs[i] = await load(args[key], true);
       if (args['save-' + key]) saves[i] = await load(args['save-' + key]);
     }
@@ -112,6 +123,29 @@ async function main() {
               : '')
         );
       }
+      for (const keep of args.keep ? [args.keep] : ['A', 'B']) {
+        const view = api.preview(p, keep);
+        if (view.state !== 'ready') break;
+        console.log(
+          'Keep ' +
+            keep +
+            '  ' +
+            view.losses.length +
+            ' lower or missing, ' +
+            view.gains.length +
+            ' higher or new'
+        );
+        for (const c of view.losses.slice(0, 20))
+          console.log('  - ' + c.key + (c.entry ? ' / ' + c.entry : '') + '  ' + c.from + ' -> ' + c.to);
+        if (view.losses.length > 20) console.log('  ... showing the first 20 decreases');
+      }
+      for (const [i, c] of caches.entries())
+        if (c) {
+          const evidence = api.cache.match(c, p, i);
+          console.log(
+            'Device ' + (i ? 'B' : 'A') + ' local Steam cache  ' + (evidence.who || evidence.status)
+          );
+        }
       if (p.confidence !== 'shared-id')
         console.log('Verify that both copies belong to the same playthrough.');
     }

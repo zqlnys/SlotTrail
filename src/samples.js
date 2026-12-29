@@ -6,10 +6,36 @@
 })(globalThis, function () {
   'use strict';
   function farm(day) {
+    const a = day === 17;
+    const named = (value) =>
+      '<item><key><string>' + value + '</string></key><value><int>1</int></value></item>';
+    const extra =
+      '<money>' +
+      (a ? 8400 : 14200) +
+      '</money><farmingLevel>' +
+      (a ? 6 : 8) +
+      '</farmingLevel><fishingLevel>' +
+      (a ? 8 : 6) +
+      '</fishingLevel><deepestMineLevel>' +
+      (a ? 70 : 90) +
+      '</deepestMineLevel>' +
+      '<cookingRecipes>' +
+      named('Omelet') +
+      (a ? named('Trout Soup') : '') +
+      '</cookingRecipes><craftingRecipes>' +
+      named('Chest') +
+      (a ? '' : named('Sprinkler')) +
+      '</craftingRecipes>' +
+      '<friendshipData><item><key><string>Robin</string></key><value><Friendship><Points>' +
+      (a ? 1250 : 750) +
+      '</Points></Friendship></value></item></friendshipData>';
+
     return (
       '<?xml version="1.0" encoding="utf-8"?>\n<SaveGame>\n  <player><farmName>Northbank</farmName><millisecondsPlayed>' +
       (day === 17 ? 93600000 : 129600000) +
-      '</millisecondsPlayed></player>\n  <year>2</year><currentSeason>fall</currentSeason>' +
+      '</millisecondsPlayed>' +
+      extra +
+      '</player>\n  <year>2</year><currentSeason>fall</currentSeason>' +
       '<dayOfMonth>' +
       day +
       '</dayOfMonth>\n  <uniqueIDForThisGame>725001</uniqueIDForThisGame>\n</SaveGame>'
@@ -47,5 +73,14 @@
       };
     });
   }
-  return { saves, logs, farm };
+  function cacheText(copy) {
+    return (
+      '"413150" {"Northbank_725001/Northbank_725001" { "size" "' +
+      copy.size +
+      '" "sha" "' +
+      copy.steamSHA +
+      '" "remotetime" "1786821129" }}'
+    );
+  }
+  return { saves, logs, farm, cacheText };
 });

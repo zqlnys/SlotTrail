@@ -17,7 +17,7 @@
       .trim()
       .slice(0, 80);
   // Read selected text elements only. No DTDs, entity expansion, DOM or external resources.
-  function fields(text, allowed) {
+  function fields(text, allowed, observe) {
     if (/<!DOCTYPE|<!ENTITY/i.test(text)) invalid();
     const values = Object.create(null),
       stack = [];
@@ -61,6 +61,8 @@
               );
           }
         }
+        if (observe && stack.length <= 8)
+          observe(stack, prev === at && i - at < 1024 ? text.slice(at, i).trim() : null);
         stack.pop();
         prev = -1;
       } else {
@@ -70,25 +72,158 @@
         if (!token.endsWith('/')) {
           stack.push(name);
           prev = j + 1;
-        } else prev = -1;
+        } else {
+          if (observe && stack.length < 8) observe([...stack, name], null);
+          prev = -1;
+        }
       }
       at = j + 1;
     }
     if (stack.length || roots !== 1) invalid();
     return values;
   }
+  const farmScalars = [
+    'money',
+    'totalMoneyEarned',
+    'farmingLevel',
+    'miningLevel',
+    'foragingLevel',
+    'fishingLevel',
+    'combatLevel',
+    'houseUpgradeLevel',
+    'deepestMineLevel',
+    'maxHealth',
+    'maxStamina',
+  ];
+  const progressKey = (s) =>
+    typeof s === 'string' &&
+    s.length <= 120 &&
+    s.trim() === s &&
+    s &&
+    !/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(s)
+      ? s
+      : '';
+  // Optional counters are discarded as a group if the collection is not fully readable.
+  function farmCollector() {
+    const groups = {
+      cookingRecipes: 'cooking',
+      craftingRecipes: 'crafting',
+      achievements: 'achievements',
+      friendshipData: 'friendship',
+    };
+    const entries = new Map(),
+      complete = new Set(),
+      bad = new Set();
+    let record = {};
+    function observe(stack, value) {
+      if (stack[0] !== 'SaveGame' || stack[1] !== 'player' || !Object.hasOwn(groups, stack[2])) return;
+      const group = groups[stack[2]];
+      if (bad.has(group)) return;
+      if (!entries.has(group)) entries.set(group, new Map());
+      const list = entries.get(group);
+      if (stack.length === 3) {
+        if (complete.has(group)) bad.add(group);
+        complete.add(group);
+        record = {};
+        return;
+      }
+      function add(key, val) {
+        if (!progressKey(key) || list.size >= 2048 || list.has(key) || val === null) {
+          bad.add(group);
+          return;
+        }
+        list.set(key, val);
+      }
+      if (group === 'achievements') {
+        if (stack.length === 4 && stack[3] === 'int' && number(value) !== null) add(value, 1);
+        else bad.add(group);
+        return;
+      }
+      if (stack[3] !== 'item') {
+        bad.add(group);
+        return;
+      }
+      const tail = stack.slice(4).join('/');
+      if (tail === 'key/string') {
+        if (Object.hasOwn(record, 'key')) bad.add(group);
+        record.key = value;
+      }
+      if (group === 'friendship' && tail === 'value/Friendship/Points') {
+        if (Object.hasOwn(record, 'points')) bad.add(group);
+        record.points = number(value);
+      }
+      if (!tail) {
+        add(record.key, group === 'friendship' ? (record.points ?? null) : 1);
+        record = {};
+      }
+    }
+    return {
+      observe,
+      finish: () =>
+        Object.fromEntries(
+          [...complete].filter((k) => !bad.has(k)).map((k) => [k, [...entries.get(k)]])
+        ),
+    };
+  }
+  function researchCollector() {
+    const keys = [],
+      values = [];
+    let bad = false;
+    function observe(stack, value) {
+      if (
+        bad ||
+        stack.length !== 6 ||
+        stack[0] !== 'savegame' ||
+        stack[1] !== 'game' ||
+        stack[2] !== 'researchManager' ||
+        stack[3] !== 'progress'
+      )
+        return;
+      if (stack[5] !== 'li' || Math.max(keys.length, values.length) >= 4096) {
+        bad = true;
+        return;
+      }
+      if (stack[4] === 'keys') keys.push(progressKey(value));
+      if (stack[4] === 'values') {
+        if (
+          !/^\d+(?:\.\d+)?(?:[eE][+-]?\d{1,2})?$/.test(value) ||
+          !Number.isFinite(Number(value)) ||
+          Number(value) > 1e10
+        ) {
+          bad = true;
+          return;
+        }
+        values.push(Number(value));
+      }
+    }
+    function finish() {
+      if (
+        bad ||
+        keys.length === 0 ||
+        keys.length !== values.length ||
+        keys.includes('') ||
+        new Set(keys).size !== keys.length
+      )
+        return {};
+      return { research: keys.map((key, i) => [key, values[i]]) };
+    }
+    return { observe, finish };
+  }
   function xml(text) {
     if (/<SaveGame(?:\s|>)/.test(text.slice(0, 8192))) {
+      const extra = farmCollector();
       const f = fields(
         text,
         new Set([
+          ...farmScalars.map((k) => 'SaveGame/player/' + k),
           'SaveGame/year',
           'SaveGame/currentSeason',
           'SaveGame/dayOfMonth',
           'SaveGame/uniqueIDForThisGame',
           'SaveGame/player/farmName',
           'SaveGame/player/millisecondsPlayed',
-        ])
+        ]),
+        extra.observe
       );
       const year = number(f['SaveGame/year']),
         day = number(f['SaveGame/dayOfMonth']);
@@ -99,6 +234,10 @@
       const id = f['SaveGame/uniqueIDForThisGame'];
       return {
         game: 'stardew',
+        stats: Object.fromEntries(
+          farmScalars.map((k) => [k, number(f['SaveGame/player/' + k])]).filter(([, v]) => v !== null)
+        ),
+        collections: extra.finish(),
         app: '413150',
         year,
         season,
@@ -110,6 +249,7 @@
       };
     }
     if (/<savegame(?:\s|>)/.test(text.slice(0, 8192))) {
+      const extra = researchCollector();
       const f = fields(
         text,
         new Set([
@@ -117,12 +257,14 @@
           'savegame/game/tickManager/ticksGame',
           'savegame/game/world/info/seedString',
           'savegame/game/world/info/name',
-        ])
+        ]),
+        extra.observe
       );
       const ticks = number(f['savegame/game/tickManager/ticksGame']);
       if (ticks === null) invalid();
       return {
         game: 'rimworld',
+        collections: extra.finish(),
         app: '294100',
         version: shorten(f['savegame/meta/gameVersion']),
         ticks,
@@ -172,6 +314,10 @@
             'Data/WorldGenSettings/seed',
             'Data/RandomSeed',
             'Data/Player/XpLevel',
+            'Data/Player/XpTotal',
+            'Data/Player/Health',
+            'Data/Player/foodLevel',
+            'Data/Player/Score',
           ]
     );
     let pos = 0,
@@ -201,6 +347,8 @@
         if (save) {
           if (type === 4) vals[path] = String(d.getBigInt64(start, little));
           if (type === 3) vals[path] = String(d.getInt32(start, little));
+          if (type === 5 && path === 'Data/Player/Health')
+            vals[path] = String(d.getFloat32(start, little));
         }
       } else if (type === 8) {
         const value = string();
@@ -249,8 +397,14 @@
     }
     const ticks = number(vals['Data/Time']);
     if (pos !== bytes.length || ticks === null || !Object.hasOwn(vals, 'Data/LevelName')) invalid();
+    const stats = {};
+    for (const key of ['XpLevel', 'XpTotal', 'Health', 'foodLevel', 'Score']) {
+      const v = Number(vals['Data/Player/' + key]);
+      if (Number.isFinite(v) && v >= 0 && v <= 2147483647) stats[key] = Math.round(v * 100) / 100;
+    }
     return {
       game: 'minecraft',
+      stats,
       app: '',
       ticks,
       metric: ticks,
@@ -265,7 +419,11 @@
     if (bytes.byteLength > parseLimit) return { info: null, reason: 'large' };
     try {
       const gzip = bytes[0] === 31 && bytes[1] === 139;
-      if (gzip && !/(?:^|[\\/])level\.dat(?:_old|\.old)?$/i.test(name) && !/\.rws(?:\.gz)?$/i.test(name))
+      if (
+        gzip &&
+        !/(?:^|[\\/])level\.dat(?:_old|\.old|\.bak)?$/i.test(name) &&
+        !/\.rws(?:\.gz)?(?:_old|\.old|\.bak)?$/i.test(name)
+      )
         return { info: null, reason: 'generic' };
       if (gzip) bytes = await gunzip(bytes);
       let info;

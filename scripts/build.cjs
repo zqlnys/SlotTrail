@@ -13,7 +13,14 @@ const result = read('index.html')
     const src = read(file);
     if (/<\/script/i.test(src)) throw new Error('Unexpected script boundary in ' + file);
     return (
-      (['src/formats.js', 'src/logs.js', 'src/core.js'].includes(file)
+      ([
+        'src/formats.js',
+        'src/logs.js',
+        'src/impact.js',
+        'src/cache.js',
+        'src/rescue.js',
+        'src/core.js',
+      ].includes(file)
         ? '<script data-reader>'
         : '<script>') +
       '\n' +

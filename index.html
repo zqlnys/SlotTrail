@@ -15,6 +15,7 @@
     />
     <title>SlotTrail · 存档对比</title>
     <link rel="stylesheet" href="src/style.css" />
+    <link rel="stylesheet" href="src/preview.css" />
   </head>
   <body>
     <svg style="display: none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -89,6 +90,47 @@
       <section id="saves">
         <div class="cards" id="cards"></div>
         <aside id="finding" aria-live="polite"></aside>
+        <section id="recovery" class="panel" hidden>
+          <label for="backupChoice" data-en="Compare a local backup">对照同目录备份</label>
+          <select id="backupChoice"></select>
+          <p class="footnote" id="backupNote"></p>
+        </section>
+        <section class="panel" id="impact" aria-labelledby="impactTitle" hidden>
+          <div class="impactHead">
+            <div>
+              <h2 id="impactTitle" data-en="Preview an overwrite">覆盖前预演</h2>
+              <p id="impactCaption"></p>
+            </div>
+            <div class="keepSwitch" role="group" aria-label="Preview only">
+              <button id="keepA" aria-pressed="false" data-en="Keep A">保留 A</button>
+              <button id="keepB" aria-pressed="true" data-en="Keep B">保留 B</button>
+            </div>
+          </div>
+          <div id="impactStory" aria-live="polite"></div>
+          <div id="impactColumns"></div>
+          <p class="footnote" id="impactLimits"></p>
+          <div class="rescueRow">
+            <button class="btn" id="rescue">
+              <svg class="i"><use href="#save" /></svg
+              ><span data-en="Back up both files (.zip)">打包两份原文件</span>
+            </button>
+            <span id="rescueNote" role="status"></span>
+          </div>
+        </section>
+        <section class="panel" id="proof" hidden>
+          <div class="impactHead">
+            <h2 data-en="Which copy did Steam record?">Steam 记录的是哪一份？</h2>
+            <button id="trace" class="link" data-en="View sync events">查看同步时间线</button>
+          </div>
+          <div id="evidence"></div>
+          <p
+            class="footnote"
+            data-en="Import the game's Steam userdata/&lt;account&gt;/&lt;AppID&gt;/remotecache.vdf on each side. Size and SHA-1 identify local cache matches. Neither cache nor logs establish current cloud state."
+          >
+            可导入各设备 Steam 目录下的 userdata/&lt;账户&gt;/&lt;AppID&gt;/remotecache.vdf。用大小和
+            SHA-1 对照本机缓存。缓存和日志都无法证明云端现状。
+          </p>
+        </section>
         <div id="pairs" hidden>
           <div class="pairFilters">
             <h2 id="comparisonTitle"></h2>
@@ -165,10 +207,11 @@
           <button id="report" class="link">
             <svg class="i"><use href="#save" /></svg
             ><span data-en="Anonymous report">脱敏报告</span></button
-          ><small>v0.1.0</small>
+          ><small>v0.2.0</small>
         </div>
       </footer>
     </main>
+    <input type="file" hidden id="cacheInput" accept=".vdf" />
     <input type="file" multiple hidden id="saveInput" /><input
       type="file"
       webkitdirectory
@@ -187,7 +230,11 @@
     </dialog>
     <script src="src/formats.js"></script>
     <script src="src/logs.js"></script>
+    <script src="src/impact.js"></script>
+    <script src="src/cache.js"></script>
+    <script src="src/rescue.js"></script>
     <script src="src/core.js"></script>
+    <script src="src/preview.js"></script>
     <script src="src/samples.js"></script>
     <script src="src/app.js"></script>
   </body>

@@ -5,7 +5,7 @@ const S = require('../src/core.js'),
   samples = require('../src/samples.js');
 const zlib = require('node:zlib');
 const read = (name, text, t) => S.readSave(name, Buffer.from(text), t);
-function level({ ticks = 120000, seed = 52, world = 'Bay', extra = false } = {}) {
+function level({ ticks = 120000, seed = 52, world = 'Bay', extra = false, xp = 25, health = 20 } = {}) {
   const int = (x) => {
     const b = Buffer.alloc(4);
     b.writeInt32BE(x);
@@ -29,7 +29,22 @@ function level({ ticks = 120000, seed = 52, world = 'Bay', extra = false } = {})
     field(8, 'LevelName', str(world)),
     field(10, 'Version', compound(field(8, 'Name', str('1.20.5')))),
     field(10, 'WorldGenSettings', compound(field(4, 'seed', long(seed)))),
-    field(10, 'Player', compound(field(3, 'XpLevel', int(25)))),
+    field(
+      10,
+      'Player',
+      compound(
+        field(3, 'XpLevel', int(xp)),
+        field(
+          5,
+          'Health',
+          (() => {
+            const h = Buffer.alloc(4);
+            h.writeFloatBE(health);
+            return h;
+          })()
+        )
+      )
+    ),
     ...(extra
       ? [
           field(9, 'List', Buffer.concat([Buffer.from([3]), int(2), int(1), int(2)])),
@@ -160,4 +175,20 @@ test('anonymous export serializes no raw game content, file times or hashes', as
   const result = JSON.stringify(r);
   for (const privatePiece of ['JamesPrivateFile', 'Northbank', '725001', '1700000000000', a.digest])
     assert.equal(result.includes(privatePiece), false);
+});
+
+test('Java backup preview compares typed player values in gzipped .bak files', async () => {
+  const a = await read('level.dat', zlib.gzipSync(level({ xp: 25, health: 10 })));
+  const b = await read('level.dat.bak', zlib.gzipSync(level({ xp: 21, health: 18 })));
+  assert.equal(S.backups([a, b]).length, 1);
+  const preview = S.preview(S.pair([a], [b])[0]);
+  assert.deepEqual(
+    preview.losses.map((c) => [c.key, c.delta]),
+    [['XpLevel', -4]]
+  );
+  assert.deepEqual(
+    preview.gains.map((c) => [c.key, c.delta]),
+    [['Health', 8]]
+  );
+  assert.equal(preview.mixed, false);
 });

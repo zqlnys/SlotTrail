@@ -38,3 +38,9 @@ The examples in [samples.js](../src/samples.js) and [log tests](../tests/logs.te
 ## What to use alongside SlotTrail
 
 [Ludusavi](https://github.com/mtkennerly/ludusavi) can locate, back up and restore saves for many titles. [Stardew Checkup](https://github.com/MouseyPounds/stardew-checkup) provides deep achievement analysis. [SteamCloudInspector](https://github.com/St1ckyNew/SteamCloudInspector) provides interactive Steam operations on Windows. SlotTrail covers a specific decision between copies you already possess and the local history of their sync events. It cannot prove that any particular remote version is currently recoverable.
+
+## 0.2 preview checks
+
+The two public farm fixtures expose 11 numeric fields each. One has 14 crafting recipes and 14 friendship entries, the other has 29 and 15. These files are separate farms. The checks exercise the reader without pairing unrelated games. The five RimWorld fixtures expose 40, 49 or 411 named research fields. The first two compressed saves differ by 1,758,562 ticks. The Java fixtures need no embedded player data to remain readable.
+
+Synthetic tests cover direction changes, incomplete collections, ambiguous cache paths and backup digest checks. The browser tests also export a ZIP and preview a same-folder backup. Real Steam server access is neither needed nor performed.

@@ -1,9 +1,22 @@
 (function (root, create) {
   'use strict';
   if (typeof module === 'object' && module.exports)
-    module.exports = create(require('./formats.js'), require('./logs.js'));
-  else root.SlotTrail = create(root.SlotFormats, root.SlotLogs);
-})(globalThis, function (formats, logs) {
+    module.exports = create(
+      require('./formats.js'),
+      require('./logs.js'),
+      require('./impact.js'),
+      require('./cache.js'),
+      require('./rescue.js')
+    );
+  else
+    root.SlotTrail = create(
+      root.SlotFormats,
+      root.SlotLogs,
+      root.SlotImpact,
+      root.SlotCache,
+      root.SlotRescue
+    );
+})(globalThis, function (formats, logs, impact, cache, rescue) {
   'use strict';
   const limits = Object.freeze({ files: 512, single: 96 * 1024 * 1024, total: 256 * 1024 * 1024 });
   const games = Object.freeze({
@@ -22,7 +35,16 @@
     const parsed = await formats.parse(name, bytes);
     const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes);
     const digest = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
+    // Steam vdf uses SHA-1. Keep this compatibility value in memory only.
+    let steamSHA = '';
+    try {
+      const legacy = await globalThis.crypto.subtle.digest('SHA-1', bytes);
+      steamSHA = Array.from(new Uint8Array(legacy), (n) => n.toString(16).padStart(2, '0')).join('');
+    } catch {
+      /* File comparison remains available if legacy digests are disabled. */
+    }
     return {
+      steamSHA,
       name: clean(name),
       size: bytes.length,
       modified: Number.isSafeInteger(modified) && modified > 0 ? modified : 0,
@@ -166,6 +188,10 @@
     pair,
     counts,
     anonymousReport,
+    preview: impact.preview,
+    backups: impact.backups,
+    cache,
+    rescue,
     ...Object.fromEntries(Object.entries(logs).filter(([k]) => k !== 'limits')),
     logLimits: logs.limits,
   };
