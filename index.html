@@ -15,6 +15,7 @@
     />
     <title>SlotTrail · 存档对比</title>
     <link rel="stylesheet" href="src/style.css" />
+    <link rel="stylesheet" href="src/library.css" />
     <link rel="stylesheet" href="src/preview.css" />
   </head>
   <body>
@@ -48,6 +49,10 @@
         <rect x="5" y="10" width="14" height="11" rx="2" />
         <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" />
       </symbol>
+      <symbol id="ico-game" viewBox="0 0 24 24">
+        <path d="M7 6h10c3 0 4 5 5 11 .3 2-2 3-3.5 1L16 15H8l-2.5 3C4 20 1.7 19 2 17 3 11 4 6 7 6Z" />
+        <path d="M6 10.5h4M8 8.5v4M15 11h.5M18 9h.5" />
+      </symbol>
       <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
       <symbol id="turn" viewBox="0 0 24 24"><path d="m4 4 0 6h6M4 10a8 8 0 1 1 1 7" /></symbol>
     </svg>
@@ -57,8 +62,14 @@
           <svg width="33" height="33" aria-hidden="true"><use href="#logo" /></svg>SlotTrail
         </div>
         <nav aria-label="Tools">
+          <button id="libraryTab" hidden aria-pressed="false">
+            <svg class="i"><use href="#box" /></svg><span data-en="Library">存档管理</span>
+          </button>
+          <button id="playTab" hidden aria-pressed="false">
+            <svg class="i"><use href="#ico-game" /></svg><span data-en="Live review">进度实况</span>
+          </button>
           <button class="active" id="saveTab" aria-pressed="true">
-            <svg class="i"><use href="#compare" /></svg><span data-en="Compare saves">对比存档</span>
+            <svg class="i"><use href="#compare" /></svg><span data-en="Compare">存档对比</span>
           </button>
           <button id="logTab" aria-pressed="false">
             <svg class="i"><use href="#steam" /></svg><span data-en="Steam logs">Steam 日志</span>
@@ -66,14 +77,17 @@
         </nav>
         <div class="tools">
           <button class="link" id="guide">
-            <svg class="i"><use href="#ico-guide" /></svg
-            ><span data-en="First aid">备份指南</span></button
+            <svg class="i"><use href="#ico-guide" /></svg><span data-en="Help">使用说明</span></button
           ><button class="lang" id="lang">EN</button>
         </div>
       </div>
     </header>
     <main class="wrap">
-      <div class="heading">
+      <section id="manager" hidden aria-labelledby="deskTitle">
+        <div id="deskContent"></div>
+        <div id="deskNotice" role="status" hidden></div>
+      </section>
+      <div class="heading" id="readHeading">
         <div>
           <h1 id="headline"></h1>
           <p id="subtitle"></p>
@@ -98,18 +112,21 @@
         <section class="panel" id="impact" aria-labelledby="impactTitle" hidden>
           <div class="impactHead">
             <div>
-              <h2 id="impactTitle" data-en="Preview an overwrite">覆盖前预演</h2>
+              <h2 id="impactTitle" data-en="Progress changes">进度差异</h2>
               <p id="impactCaption"></p>
             </div>
             <div class="keepSwitch" role="group" aria-label="Preview only">
-              <button id="keepA" aria-pressed="false" data-en="Keep A">保留 A</button>
-              <button id="keepB" aria-pressed="true" data-en="Keep B">保留 B</button>
+              <button id="keepA" aria-pressed="false" data-en="B to A">B → A</button>
+              <button id="keepB" aria-pressed="true" data-en="A to B">A → B</button>
             </div>
           </div>
           <div id="impactStory" aria-live="polite"></div>
           <div id="impactColumns"></div>
           <p class="footnote" id="impactLimits"></p>
           <div class="rescueRow">
+            <button id="reviewPair" class="btn solid" hidden>
+              <svg class="i"><use href="#ico-game" /></svg><span data-en="Live review">进度实况</span>
+            </button>
             <button class="btn" id="rescue">
               <svg class="i"><use href="#save" /></svg
               ><span data-en="Back up both files (.zip)">打包两份原文件</span>
@@ -119,7 +136,7 @@
         </section>
         <section class="panel" id="proof" hidden>
           <div class="impactHead">
-            <h2 data-en="Which copy did Steam record?">Steam 记录的是哪一份？</h2>
+            <h2 data-en="Steam cache and log">Steam 缓存与日志</h2>
             <button id="trace" class="link" data-en="View sync events">查看同步时间线</button>
           </div>
           <div id="evidence"></div>
@@ -145,8 +162,8 @@
           <div id="pairList"></div>
         </div>
         <div class="helper">
-          <span data-en="Progress readers">可读进度</span><span>Stardew Valley</span><span>RimWorld</span
-          ><span>Minecraft Java / Bedrock</span
+          <span data-en="Supported games">支持的游戏</span><span>Stardew Valley</span
+          ><span>RimWorld</span><span>Minecraft Java / Bedrock</span
           ><button class="link" id="formats" data-en="How it works">识别说明</button>
         </div>
       </section>
@@ -199,15 +216,15 @@
         </p>
       </section>
       <footer>
-        <div>
+        <div id="privacy">
           <svg class="i"><use href="#lock" /></svg
-          ><span data-en="Offline · read only · no tracking">离线读取 · 不写入存档 · 不收集数据</span>
+          ><span data-en="Local files · no upload">本机处理 · 不上传存档</span>
         </div>
         <div>
           <button id="report" class="link">
             <svg class="i"><use href="#save" /></svg
             ><span data-en="Anonymous report">脱敏报告</span></button
-          ><small>v0.2.0</small>
+          ><small>v0.3.0</small>
         </div>
       </footer>
     </main>
@@ -228,6 +245,16 @@
       </div>
       <div id="dialogBody"></div>
     </dialog>
+    <dialog id="deskDialog" aria-labelledby="deskDialogTitle">
+      <div class="dialogHead">
+        <h2 id="deskDialogTitle"></h2>
+        <button id="deskClose" aria-label="Close">
+          <svg class="i"><use href="#ico-close" /></svg>
+        </button>
+      </div>
+      <div id="deskDialogBody"></div>
+      <p id="deskDialogError" hidden role="alert"></p>
+    </dialog>
     <script src="src/formats.js"></script>
     <script src="src/logs.js"></script>
     <script src="src/impact.js"></script>
@@ -236,6 +263,7 @@
     <script src="src/core.js"></script>
     <script src="src/preview.js"></script>
     <script src="src/samples.js"></script>
+    <script src="src/library.js"></script>
     <script src="src/app.js"></script>
   </body>
 </html>

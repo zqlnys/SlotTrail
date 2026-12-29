@@ -1,7 +1,7 @@
 {
   "name": "slottrail",
-  "version": "0.2.0",
-  "description": "Read Steam Cloud log timelines offline and compare save copies without touching the originals.",
+  "version": "0.3.0",
+  "description": "Compare game saves, back up slots and review candidate saves in the installed game.",
   "private": true,
   "bin": {
     "slottrail": "bin/slottrail.cjs"
@@ -9,6 +9,11 @@
   "main": "src/core.js",
   "scripts": {
     "build": "node scripts/build.cjs",
+    "desktop": "go run .",
+    "build:desktop": "node scripts/desktop.cjs",
+    "test:desktop": "go test ./...",
+    "test:desktop:ui": "npm run build:desktop && node tests/desktop.cjs",
+    "test:capture": "npm run build:desktop && node tests/capture.cjs",
     "test": "node --test tests/*.test.cjs",
     "test:ui": "npm run build && node tests/browser.cjs",
     "examples": "node examples/generate.cjs"

@@ -45,6 +45,15 @@ async function shot(page, file) {
       });
       await page.goto(url);
       await page.waitForSelector('#goLog');
+      assert.equal(await page.locator('#libraryTab').isVisible(), false);
+      assert.equal(await page.locator('#reviewPair').isVisible(), false);
+      assert.equal(await page.evaluate(() => typeof globalThis.SlotManager), 'undefined');
+      assert.equal(await page.locator('#headline').innerText(), '存档对比');
+      if (width === 1360 && process.env.SHOTS) {
+        fs.mkdirSync(process.env.SHOTS, { recursive: true });
+        await page.screenshot({ path: path.join(process.env.SHOTS, 'compare.png') });
+        await shot(page, 'impact');
+      }
       assert.match(await page.textContent('#finding'), /6 天/);
       assert.match(await page.textContent('.losses'), /Trout Soup/);
       assert.match(await page.textContent('.gains'), /6 天/);
@@ -70,6 +79,8 @@ async function shot(page, file) {
       assert.equal(await page.locator('#timeline .event').count(), 5);
       await checkWidth(page, 'Logs');
       await shot(page, 'slottrail-logs' + suffix);
+      if (width === 1360 && process.env.SHOTS)
+        await page.screenshot({ path: path.join(process.env.SHOTS, 'logs.png') });
       await page.click('#clearFilter');
       await page.selectOption('#eventFilter', 'risk');
       assert.equal(await page.locator('#timeline .event').count(), 2);
@@ -166,7 +177,7 @@ async function shot(page, file) {
       await page.waitForSelector('#recovery:visible');
       await page.selectOption('#backupChoice', '0');
       await page.waitForSelector('#impact:visible');
-      assert.match(await page.textContent('#impactStory'), /If A replaces B/);
+      assert.match(await page.textContent('#impactStory'), /B → A/);
       assert.match(await page.textContent('.losses'), /Trout Soup/);
       const [localZIP] = await Promise.all([page.waitForEvent('download'), page.click('#rescue')]);
       const archived = fs.readFileSync(await localZIP.path());

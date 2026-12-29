@@ -5,11 +5,11 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').trimEnd();
 const result = read('index.html')
-  .replace(
-    /<link rel="stylesheet" href="(src\/[\w.-]+\.css)"\s*\/?>/g,
-    (_, file) => '<style>\n' + read(file) + '\n</style>'
+  .replace(/<link rel="stylesheet" href="(src\/[\w.-]+\.css)"\s*\/?>/g, (_, file) =>
+    file === 'src/library.css' ? '' : '<style>\n' + read(file) + '\n</style>'
   )
   .replace(/<script src="(src\/[\w.-]+\.js)"><\/script>/g, (_, file) => {
+    if (file === 'src/library.js') return '';
     const src = read(file);
     if (/<\/script/i.test(src)) throw new Error('Unexpected script boundary in ' + file);
     return (

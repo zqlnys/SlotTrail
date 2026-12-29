@@ -1,0 +1,789 @@
+/* Desktop save library and live review share the offline reader's palette. */
+.desktop nav {
+  gap: 25px;
+}
+.desktop main {
+  min-height: calc(100dvh - 100px);
+}
+#manager {
+  min-height: 430px;
+}
+#deskContent,
+#deskDialogBody {
+  overflow-wrap: anywhere;
+}
+#deskContent .line,
+#deskDialog .line,
+.deskHeading,
+.deskFoot,
+.historyHead,
+.deskToggle,
+.screenButtons,
+.screenHead,
+.reviewFoot,
+.libraryPath {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 11px;
+  min-width: 0;
+}
+.deskHeading,
+.historyHead,
+.screenHead,
+.screenButtons,
+.reviewFoot,
+.libraryPath,
+#deskContent .deskToggle {
+  justify-content: space-between;
+}
+.deskHeading {
+  margin: 35px 0 24px;
+}
+.deskHeading > div {
+  max-width: 100%;
+}
+.deskHeading h1 {
+  font-size: clamp(27px, 3vw, 35px);
+}
+#profileList {
+  width: min(305px, 40vw);
+  text-overflow: ellipsis;
+}
+#manager p,
+#deskDialog p {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #b9c5c7;
+}
+#manager code,
+#deskDialog code {
+  font: 13px/1.55 var(--mono);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+#manager .loading {
+  padding: 36px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.firstSave,
+.slotCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(330px, 1fr);
+  overflow: hidden;
+}
+.firstSave > *,
+.slotCard > * {
+  min-width: 0;
+  padding: clamp(21px, 3vw, 35px);
+}
+.firstSave aside,
+.slotSide {
+  background: #171d20;
+  border-left: 1px solid var(--wire);
+}
+.firstSave h2 {
+  margin-bottom: 19px;
+}
+.firstSave h3 {
+  font-size: 16px;
+  margin: 0 0 16px;
+}
+.firstSave #connectSave {
+  margin-top: 19px;
+  min-width: 138px;
+}
+.deskForm label {
+  margin: 19px 0 6px;
+  color: #d9e4e3;
+  font-size: 14px;
+}
+#slotPath {
+  font-family: var(--mono);
+  font-size: 13px;
+  min-height: 46px;
+}
+#slotPath::placeholder {
+  font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+#manager .deskForm p,
+#deskDialog .deskForm p,
+#manager .firstSave aside p {
+  font-size: 13px;
+  color: var(--dim);
+  margin-top: 8px;
+}
+#foundPaths {
+  margin: 15px 0 8px;
+}
+.knownPaths > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.47fr) 1fr;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid #30393c;
+  align-items: baseline;
+  font-size: 14px;
+}
+.knownPaths span {
+  color: #b5c0c1;
+  font-size: 13px;
+}
+#manager .firstSave aside p {
+  padding-top: 11px;
+  border-top: 1px solid #30393c;
+}
+#manager .slotInfo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+.slotDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+.slotDot.missing {
+  background: var(--orange);
+}
+.slotCard small {
+  font-size: 13px;
+}
+.slotCard h2 {
+  font-size: 24px;
+  margin: 12px 0 6px;
+  max-width: 100%;
+}
+#manager .slotInfo code,
+.targetBox code {
+  display: block;
+  max-width: 100%;
+}
+#manager .meta {
+  font: 13px/1.6 var(--mono);
+  margin-top: 18px;
+  color: #cdd9da;
+}
+.deskToggle > span {
+  font-size: 15px;
+  font-weight: 600;
+}
+.switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--wire);
+  background: #101517;
+  border-radius: 8px;
+}
+.switch button {
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--dim);
+  height: 31px;
+  padding: 0 16px;
+}
+.switch button[aria-pressed='true'] {
+  background: #394543;
+  color: var(--lime);
+}
+.switch button:not(:disabled):hover {
+  color: #fff;
+}
+#manager .slotSide p {
+  font-size: 13px;
+  color: #b2bec0;
+  margin: 11px 0 20px;
+}
+#manager .trialNotice,
+#manager .warnText {
+  color: var(--orange);
+  margin: 13px 0;
+}
+.historyHead {
+  margin: 31px 0 14px;
+}
+.historyHead h2 span {
+  font: 15px var(--mono);
+  color: var(--dim);
+  margin-left: 6px;
+}
+#historyFilter {
+  width: auto;
+}
+.historyList {
+  padding: 0 24px;
+}
+.historyList > [data-desk='more'] {
+  margin: 9px auto;
+}
+.emptyHistory {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-items: center;
+  gap: 4px 9px;
+  max-width: max-content;
+  padding: 40px 0;
+  margin: auto;
+}
+.emptyHistory svg {
+  width: 23px;
+  height: 23px;
+  color: var(--dim);
+}
+.emptyHistory span {
+  grid-column: 2;
+  font-size: 14px;
+  color: var(--dim);
+}
+.historyRow {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(160px, 0.6fr) minmax(230px, auto);
+  align-items: center;
+  gap: 20px;
+  padding: 18px 0;
+}
+.historyRow + .historyRow {
+  border-top: 1px solid #30393d;
+}
+.historyRow small {
+  display: block;
+  margin-top: 4px;
+}
+.historyRow .until {
+  font-size: 14px;
+  color: #c9d4d4;
+}
+.historyRow .temporary {
+  color: var(--orange);
+}
+#deskContent .rowActions {
+  justify-content: flex-end;
+  gap: 18px;
+}
+#deskContent .rowActions .subtle {
+  padding: 7px 14px;
+  min-height: 36px;
+}
+#deskContent .rowActions .link {
+  gap: 5px;
+}
+#deskContent .rowActions [data-desk='pin'] {
+  color: var(--lime);
+}
+.libraryPath {
+  margin: 17px 0 0;
+}
+.libraryPath code,
+.liveSource code {
+  flex: 1;
+  min-width: 120px;
+}
+.liveSource {
+  margin-bottom: 19px;
+}
+.liveSteps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 8px 0 21px;
+  padding: 0;
+  gap: 8px;
+}
+.liveSteps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--dim);
+  border-bottom: 2px solid var(--wire);
+  padding: 10px 0 14px;
+  font-size: 14px;
+}
+.liveSteps span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  border: 1px solid #475459;
+  border-radius: 50%;
+  font: 13px var(--mono);
+}
+.liveSteps .complete {
+  color: #cacec9;
+  border-color: #526046;
+}
+.liveSteps [aria-current='step'] {
+  font-weight: 600;
+  color: var(--lime);
+  border-color: var(--lime);
+}
+.liveSteps [aria-current='step'] span {
+  background: var(--lime);
+  color: #181e14;
+  border-color: var(--lime);
+}
+.matchedNote {
+  margin-bottom: 15px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.livePair,
+.pickGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+}
+.reviewCard {
+  padding: 21px 24px;
+  min-width: 0;
+}
+.reviewCard .line > b {
+  min-width: 0;
+  flex: 1;
+}
+.reviewCard select {
+  margin: 15px 0 0;
+  text-overflow: ellipsis;
+}
+.reviewActive {
+  border-color: var(--hue);
+}
+.inGame {
+  color: var(--hue);
+  font-size: 13px;
+}
+.saveMetric {
+  margin-top: 17px;
+  min-height: 53px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+}
+.saveMetric strong {
+  font-size: 18px;
+}
+.saveMetric span {
+  font-size: 14px;
+  color: var(--dim);
+}
+.saveMetric small {
+  font-family: var(--mono);
+}
+#manager .reviewFoot {
+  padding: 20px 0 8px;
+  gap: 16px;
+}
+.reviewFoot p {
+  flex: 1;
+  min-width: min(290px, 100%);
+}
+#manager .footnote {
+  font-size: 13px;
+  color: var(--dim);
+  margin-top: 10px;
+}
+.gameScreen {
+  padding: 22px 24px;
+  margin-top: 18px;
+}
+.gameScreen > p {
+  margin-top: 10px;
+}
+.screenButtons {
+  margin-top: 18px;
+}
+#steamID {
+  width: 135px;
+}
+.videoSurface {
+  margin-top: 16px;
+  background: #0d1112;
+  border-radius: 9px;
+}
+#windowFeed {
+  display: block;
+  width: 100%;
+  max-height: 48vh;
+  object-fit: contain;
+}
+.shot {
+  margin-top: 17px;
+  width: 100%;
+  cursor: zoom-in;
+}
+.shot img,
+.pickCard img,
+.enlarged {
+  display: block;
+  width: 100%;
+  max-height: 245px;
+  background: #0c1011;
+  object-fit: contain;
+  border-radius: 7px;
+}
+#deskDialog[data-action='zoom'] {
+  width: min(1260px, 95vw);
+}
+#deskDialog .enlarged {
+  max-height: 69vh;
+}
+#deskDialog[data-action='finish'] {
+  width: min(710px, 95vw);
+}
+#deskDialogBody {
+  font-size: 14px;
+}
+#deskDialogBody > * + * {
+  margin-top: 14px;
+}
+#deskDialogBody .deskFoot {
+  margin-top: 22px;
+  justify-content: flex-end;
+}
+#deskDialogBody .deskFoot button {
+  min-width: 90px;
+}
+.targetBox {
+  border-left: 3px solid var(--lime);
+  background: #141a1c;
+  border-radius: 4px;
+  padding: 11px 14px;
+}
+.targetBox b,
+.targetBox small {
+  display: block;
+  max-width: 100%;
+}
+.targetBox small,
+.targetBox code {
+  margin-top: 4px;
+}
+.fromBox {
+  border-color: var(--orchid);
+}
+#deskDialog input:is([type='checkbox'], [type='radio']) {
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--lime);
+  cursor: pointer;
+}
+#deskDialog .check,
+#deskDialog .pickCard > span,
+#activeAfter,
+#activeAfter label {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 14px;
+  line-height: 1.6;
+  cursor: pointer;
+  color: #e0e9e8;
+}
+.check small,
+.pickCard small {
+  display: block;
+  margin-top: 3px;
+}
+#deskDialog .consent {
+  color: var(--ink);
+  border-top: 1px solid var(--wire);
+  padding: 15px 0 0;
+}
+.pickGrid {
+  gap: 11px;
+}
+.pickCard,
+.keepBoth {
+  border: 1px solid #404b4e;
+  background: #171d20;
+  padding: 14px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.pickCard:hover,
+.keepBoth:hover {
+  border-color: #657171;
+}
+.pickCard:has(input:checked),
+.keepBoth:has(input:checked) {
+  border-color: var(--hue, var(--lime));
+  background: var(--color-bg, #1d3022);
+}
+.pickCard strong {
+  display: block;
+  margin: 10px 0 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.pickCard img {
+  margin-top: 10px;
+  max-height: min(150px, 18vh);
+}
+#deskDialog .pickCard > span {
+  color: var(--hue);
+}
+#activeAfter {
+  align-items: center;
+  gap: 24px;
+  cursor: default;
+}
+#deskNotice,
+#deskDialogError {
+  position: sticky;
+  z-index: 3;
+  bottom: 16px;
+  font-size: 14px;
+  max-width: fit-content;
+  border-radius: 8px;
+  padding: 10px 16px;
+  background: #273c35;
+  border: 1px solid #426151;
+  color: #e2f5d2;
+  box-shadow: 0 6px 24px #1116;
+  overflow-wrap: anywhere;
+  margin: 12px auto 0;
+}
+#deskNotice.failure,
+#deskDialogError.failure {
+  background: #3f2e23;
+  border-color: #72513a;
+  color: #ffe5c4;
+}
+#manager[aria-busy='true'] {
+  cursor: progress;
+}
+@media (max-width: 1000px) {
+  .desktop nav {
+    gap: 15px;
+  }
+  .desktop nav button {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .desktop nav .i {
+    display: none;
+  }
+  .firstSave > *,
+  .slotCard > * {
+    padding: 21px;
+  }
+  .historyRow {
+    grid-template-columns: minmax(150px, 1fr) 140px minmax(225px, auto);
+    gap: 13px;
+  }
+}
+@media (max-width: 825px) {
+  .desktop .tools .i {
+    display: none;
+  }
+  .desktop .brand {
+    font-size: 20px;
+  }
+  .desktop .bar {
+    gap: 10px;
+  }
+  .desktop .tools {
+    gap: 9px;
+  }
+  .desktop nav {
+    gap: 12px;
+  }
+  #profileList {
+    width: min(260px, 34vw);
+  }
+  .historyRow {
+    grid-template-columns: 1fr auto;
+  }
+  #deskContent .rowActions {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+  .firstSave,
+  .slotCard {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 750px) {
+  .desktop nav {
+    gap: 6px;
+  }
+  .desktop nav button {
+    min-width: 0;
+    flex: 1;
+    line-height: 1.25;
+    font-size: 13px;
+  }
+  .deskHeading {
+    margin: 23px 0 17px;
+  }
+  .deskHeading .line:has(#profileList) {
+    width: 100%;
+  }
+  #profileList {
+    width: auto;
+    flex: 1;
+    flex-basis: 100%;
+  }
+  .slotCard,
+  .firstSave,
+  .livePair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .firstSave aside,
+  .slotSide {
+    border-left: 0;
+    border-top: 1px solid var(--wire);
+  }
+  .firstSave > *,
+  .slotCard > *,
+  .historyList,
+  .gameScreen,
+  .reviewCard {
+    padding: 17px;
+  }
+  .historyList {
+    padding-block: 0;
+  }
+  .historyHead {
+    margin-top: 24px;
+  }
+  .historyRow {
+    grid-template-columns: minmax(105px, 1fr) minmax(95px, auto);
+    gap: 10px;
+  }
+  .historyRow .until {
+    text-align: right;
+  }
+  .historyRow small {
+    font-size: 11px;
+  }
+  .libraryPath code {
+    flex-basis: 100%;
+  }
+  .liveSteps {
+    gap: 6px;
+    margin: 0 0 14px;
+  }
+  .liveSteps li {
+    font-size: 12px;
+    gap: 6px;
+    flex-direction: column;
+    padding-bottom: 10px;
+    text-align: center;
+  }
+  .liveSteps span {
+    min-width: 22px;
+    height: 22px;
+    font-size: 12px;
+  }
+  .reviewCard .saveMetric {
+    min-height: 0;
+    margin-top: 12px;
+  }
+  .reviewCard .saveMetric strong {
+    font-size: 16px;
+  }
+  .pickGrid {
+    gap: 8px;
+  }
+  .pickCard,
+  .keepBoth {
+    padding: 11px;
+  }
+  .pickCard small {
+    font-size: 11px;
+  }
+  #deskDialog {
+    padding: 16px;
+  }
+  .livePair {
+    gap: 12px;
+  }
+  .switch button {
+    padding: 0 13px;
+  }
+  .knownPaths > div {
+    gap: 9px;
+  }
+  #deskContent .line,
+  #deskDialog .line {
+    gap: 9px;
+  }
+  #deskContent .btn,
+  #deskDialog .btn,
+  #deskContent .subtle {
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+  .liveSource code {
+    flex-basis: 100%;
+  }
+  .historyHead .line {
+    max-width: 100%;
+  }
+}
+@media (max-width: 366px) {
+  .desktop nav button {
+    font-size: 12px;
+  }
+  .desktop nav {
+    gap: 3px;
+  }
+  .historyRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .historyRow .until {
+    text-align: left;
+  }
+  .historyRow .until small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .pickCard {
+    padding: 8px;
+  }
+  .knownPaths > div {
+    grid-template-columns: 1fr;
+  }
+}
+
+.watch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  color: #e5ece9;
+  margin: 0 0 17px;
+  font-size: 14px;
+}
+.watch small {
+  display: block;
+  color: var(--dim);
+  margin-top: 2px;
+}
+.watch input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  accent-color: var(--lime);
+  margin: 2px 0 0;
+  cursor: pointer;
+}
+.watch input:disabled {
+  cursor: default;
+}
+
+#deskDialog .trialSaved {
+  color: var(--orange);
+}

@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const api = require('../src/core.js');
 const samples = require('../src/samples.js');
-const help = `SlotTrail 0.2.0
+const help = `SlotTrail 0.3.0
   slottrail --demo
   slottrail --a cloud_log.txt [--b cloud_log.txt] [--app 413150] [--file NAME]
   slottrail --save-a COPY --save-b COPY [--keep A|B] [--cache-a VDF] [--cache-b VDF] [--json]

@@ -101,7 +101,7 @@
         '<div class="impactBox ' +
         side +
         '"><h3>' +
-        (lose ? tr('会减少或缺少', 'Lower or missing') : tr('会增加或获得', 'Higher or new')) +
+        (lose ? tr('减少', 'Decreases') : tr('增加', 'Increases')) +
         '<span>' +
         list.length +
         '</span></h3>' +
@@ -112,7 +112,7 @@
               .map((c) => changeLine(c, p))
               .join('') +
             '</ul>'
-          : '<p class="footnote">' + tr('已读字段里未发现。', 'None in the fields read.') + '</p>') +
+          : '<p class="footnote">' + tr('无', 'None') + '</p>') +
         (limit < list.length
           ? '<button class="link" data-expand="' +
             side +
@@ -130,11 +130,8 @@
       $('impact').hidden = !pair?.a || !pair?.b;
       if ($('impact').hidden) return;
       const p = S.preview(pair, keep);
-      const header = tr(
-        '假如用 ' + keep + ' 覆盖 ' + p.replace,
-        'If ' + keep + ' replaces ' + p.replace
-      );
-      put('impactCaption', tr('只做模拟，不改动存档。', 'Preview only. Your files stay untouched.'));
+      const header = p.replace + ' → ' + keep;
+      put('impactCaption', tr('切换对比方向，原档不变。', 'Preview only. Your files stay untouched.'));
       for (const side of ['A', 'B'])
         $('keep' + side).setAttribute('aria-pressed', String(side === keep));
       const ready = p.state === 'ready';
@@ -143,7 +140,7 @@
       const reasons = {
         'different-game': tr('游戏不同，不能比较进度。', 'These saves are from different games.'),
         'different-world': tr(
-          '世界标识不同，暂停预演。',
+          '不同世界，无法比较进度。',
           'Different world identifiers. Preview withheld.'
         ),
         equal: tr('两个文件的大小和 SHA-256 相同。', 'File sizes and SHA-256 match.'),
@@ -161,18 +158,15 @@
               )
             : p.mixed
               ? tr(
-                  '两边都有独有进度，建议两份都留。',
-                  'Each copy has progress the other lacks. Keep both.'
+                  p.losses.length + ' 项减少，' + p.gains.length + ' 项增加。',
+                  p.losses.length + ' decreases, ' + p.gains.length + ' increases.'
                 )
               : p.losses.length
                 ? tr(
                     '有 ' + p.losses.length + ' 项数值减少或记录缺失。',
                     p.losses.length + ' fields decrease or disappear.'
                   )
-                : tr(
-                    '已读字段没有减少，仍建议先备份。',
-                    'No decrease found in the fields read. Back up before replacing.'
-                  );
+                : tr('未发现减少项。', 'No decreases found.');
         story = '<b>' + esc(header) + '</b><span>' + esc(result) + '</span>';
       } else story = '<span>' + esc(reasons[p.state] || '') + '</span>';
       $('impactStory').innerHTML = story;
@@ -207,10 +201,7 @@
             )
           );
         notes.push(
-          tr(
-            '仅比较已识别的字段，不合并存档。',
-            'Only identified fields are compared. No files are merged.'
-          )
+          tr('只显示双方可读的字段。', 'Only identified fields are compared. No files are merged.')
         );
       }
       put('impactLimits', notes.join(' '));
@@ -326,7 +317,7 @@
         put(
           'backupNote',
           tr(
-            '下方单独预演同目录文件。A 为当前存档，B 为备份。',
+            'A 为当前存档，B 为同目录备份。',
             'The preview below uses A for the current file and B for its local backup.'
           ) +
             ' ' +
@@ -338,7 +329,7 @@
         put(
           'backupNote',
           tr(
-            '选择 _old、.old 或 .bak 对应文件即可单独预演。',
+            '支持 _old、.old 和 .bak 备份。',
             'Choose a matching _old, .old or .bak for a separate preview.'
           )
         );
@@ -360,7 +351,7 @@
           )
         : -1;
       $('recovery').hidden = !options.length;
-      $('backupChoice').replaceChildren(new Option(tr('按上方选择比较', 'Use the pair above'), ''));
+      $('backupChoice').replaceChildren(new Option(tr('上方两份存档', 'Use the pair above'), ''));
       options.forEach((entry, i) =>
         $('backupChoice').add(new Option((entry.i ? 'B' : 'A') + ' · ' + entry.backup.name, String(i)))
       );
@@ -425,6 +416,6 @@
         $('rescue').disabled = false;
       }
     };
-    return { show };
+    return { show, current: () => displayed };
   };
 })(globalThis);

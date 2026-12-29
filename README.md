@@ -1,22 +1,55 @@
 # SlotTrail
 
-**If you keep one save, what will you lose?**
+Local save backups, in-game trials and Steam Cloud log comparison.
 
-[简体中文](docs/README.zh-CN.md) · [Validation cases](docs/evidence.md) · [Add a game reader](CONTRIBUTING.md)
+[简体中文](docs/README.zh-CN.md) · [桌面版操作指南](docs/Desktop.zh-CN.md) · [Validation](docs/evidence.md) · [Add a reader](CONTRIBUTING.md)
 
-Compare two game saves or folders and examine per-file Steam Cloud receipts offline. No account, server, installer or write access is needed. Keep independent backups of both versions.
+## Desktop 0.3.0
+
+Extract the package for your CPU. Run `SlotTrail.exe` on Windows or `./SlotTrail` on macOS and Linux. The interface opens in your browser on a private loopback address. Keep the terminal open, keep its URL private and exit with Ctrl+C. Builds are unsigned and have no Apple notarization. Start with spare copies.
+
+![Live review of two temporary save files read by a separate test scene](docs/live-review.png)
+
+1. **Library** · Select the game's active slot. Use one complete Stardew Valley farm with its matching main file and `SaveGameInfo`, a Minecraft Java or Bedrock world folder, a RimWorld `.rws` or `.rws.gz` file, or a supported single file like `.sav`, `.ess` or `.sl2`. Use trusted saves for the same game, edition, slot and account. A file extension cannot establish compatibility.
+2. **Save now** · Save inside the game first. This button archives the files already written to disk. Give the backup a label. To install a backup, exit the game, pause cloud sync, select **Restore** and check the target path before confirming.
+3. **Backups** · Auto retains the displaced save permanently before ordinary restores. Manual mode asks at restore time and keeps unarchived versions for 72 hours. The separate in-game backup checkbox tracks the active slot while the program runs. It keeps the last five stable copies and pauses during live review. Each poll is four seconds apart. Changes between polls can be missed. Pin a copy for permanent storage.
+4. **Live review** · Pick two existing versions or import backups. Protect both candidates and the original slot before testing. Load A, launch the installed game and select the slot in-game. Optionally share just that window to take a screenshot. Exit the game and end the trial to restore the original. Repeat for B. During-trial saves stay in Backups for 72 hours. The screenshot above uses an isolated test scene.
+5. **Choose saves to keep** · Keep the pre-trial A or B, or keep both permanently and choose one for the active slot. The other version can be recovered or pinned for 72 hours from confirmation. Existing permanent backups stay independent. The app checks deadlines at startup, each minute and during library operations. Closed-app expiry is handled on next launch. Screenshots stay in page memory and disappear when the review ends or the page reloads.
+
+Review progress uses only the primary file. A world backup, restore or trial covers the entire selected folder. The limit is 32 GiB and 75,000 file and directory entries per slot. Links and special files are rejected. Keep enough disk space for independent copies. Single-file profiles cannot protect companion data outside the selected file. Always keep an external backup before changing slots. Recheck the chosen save in-game before enabling sync.
+
+### Recovery and storage
+
+A stopped trial can leave its test copy installed. Restart using the same library, close the game and finish or cancel the session. If the slot is missing, keep all protected copies and use **Recreate** on a vacant path. Single-file recreation needs a file system with hard-link support. Export a ZIP for independent recovery. If interrupted publication encounters unrelated changes, the app stops. Preserve the library including `library.json`, `objects`, `move.json` if present, and all `.slottrail-*` siblings.
+
+Defaults are `%LOCALAPPDATA%\SlotTrail\Library` on Windows, `~/Library/Application Support/SlotTrail/Library` on macOS and `$XDG_CONFIG_HOME/SlotTrail/Library` on Linux (usually `~/.config/SlotTrail/Library`). Use `--library <absolute path>` to choose a different location outside the save tree. `--no-open` prints a private link, `--notices` shows the Go license. Backups contain private data. The service only listens on 127.0.0.1. Launchers and games may have their own network behavior.
+
+Build with Go 1.25+ and the standard library. Node.js 22+ is required for the npm commands. UI suites additionally require Playwright and Chromium. `CHROMIUM` can select a custom executable. The capture suite uses a full Chromium build selected by `FULL_CHROMIUM`.
+
+```sh
+go test ./...
+go vet ./...
+go build -o SlotTrail .
+npm run build:desktop
+npm run test:desktop:ui
+npm run test:capture
+```
+
+## Offline file comparison
+
+The standalone HTML reader works without a server. It reads selected files locally and never writes into the game's folders.
 
 ![SlotTrail shows a newer file with an earlier in-game date](docs/compare.png)
 
-## Try the conflict in 30 seconds
+### Example farm
 
 Open `index.html` in a recent desktop browser. Or run `npm run build` and take the single file `dist/SlotTrail.html` to either machine. Select **EN** for English.
 
 1. In the synthetic example, A was modified later. B is **six in-game days ahead** in the same Stardew Valley farm.
-2. Switch between **Keep A** and **Keep B**. Keeping B loses a recipe, two fishing levels and 500 friendship points from A. Neither button writes a save.
+2. Switch between **A to B** and **B to A**. B lacks a recipe from A and has two fewer fishing levels and 500 fewer friendship points. These buttons only change the comparison direction.
 3. Select **Check receipts**. A has an upload receipt for `SaveGameInfo` and a conflict for the main save. B has an explicit upload receipt for the main save.
 4. Clear the filter to see batch events. Enter both UTC offsets only if you know them. The clocks otherwise stay separate.
-5. Try your own copies. A successful first import clears all demo files and events. The app keeps data in memory until the session is cleared or the page is closed.
+5. Try your own copies. A successful first import clears all demo files and events. The standalone reader keeps data in memory until the session is cleared or the page is closed.
 
 ![Two devices, selected main file, anonymized report available](docs/logs.png)
 

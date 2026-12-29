@@ -12,6 +12,8 @@
   const opt = (value, text, selected) =>
     '<option value="' + esc(value) + '"' + (selected ? ' selected' : '') + '>' + esc(text) + '</option>';
   const zh = [...document.querySelectorAll('[data-en]')].map((el) => [el, el.textContent]);
+  let desktop = null,
+    nativePage = '';
   let en = false,
     logMode = false,
     busy = false,
@@ -320,23 +322,34 @@
     return out + '</svg>';
   }
   function heading() {
-    $('saves').hidden = logMode;
-    $('logs').hidden = !logMode;
-    $('saveTab').classList.toggle('active', !logMode);
-    $('logTab').classList.toggle('active', logMode);
-    $('saveTab').setAttribute('aria-pressed', String(!logMode));
-    $('logTab').setAttribute('aria-pressed', String(logMode));
+    const managed = !!nativePage;
+    $('saves').hidden = managed || logMode;
+    $('logs').hidden = managed || !logMode;
+    $('manager').hidden = !managed;
+    $('readHeading').hidden = managed;
+    $('report').hidden = managed;
+    for (const [id, mode] of [
+      ['libraryTab', 'library'],
+      ['playTab', 'play'],
+    ]) {
+      $(id).classList.toggle('active', nativePage === mode);
+      $(id).setAttribute('aria-pressed', String(nativePage === mode));
+    }
+    $('saveTab').classList.toggle('active', !managed && !logMode);
+    $('logTab').classList.toggle('active', !managed && logMode);
+    $('saveTab').setAttribute('aria-pressed', String(!managed && !logMode));
+    $('logTab').setAttribute('aria-pressed', String(!managed && logMode));
     $('headline').textContent = logMode
-      ? tr('Steam 同步了哪些文件？', 'What did Steam sync?')
-      : tr('只留一份，会失去什么？', 'What changes if you keep one save?');
+      ? tr('Steam 同步记录', 'Steam sync history')
+      : tr('存档对比', 'Save comparison');
     $('subtitle').textContent = logMode
       ? tr(
           '导入一台或两台设备的 cloud_log.txt，查看每个文件的同步回执。',
           'Read per-file receipts from one or two cloud_log.txt files.'
         )
       : tr(
-          '先把两份存档分别备份，再拖入文件或选择文件夹。',
-          'Back up both copies separately. Then drop the files or choose their folders.'
+          '分别导入两份存档，查看进度和文件差异。',
+          'Select two files or folders to compare their progress.'
         );
     $('session').textContent = sessions.demo
       ? tr('模拟数据', 'Example')
@@ -473,13 +486,17 @@
     renderPairs();
     finding(pair);
     preview.show(pair);
+    $('reviewPair').hidden =
+      !desktop ||
+      sessions.demo ||
+      !pair?.a ||
+      !pair?.b ||
+      pair.status !== 'changed' ||
+      pair.confidence?.startsWith('different');
   }
   function finding(row) {
-    let h = tr('先保护两个版本', 'Protect both copies first'),
-      body = tr(
-        '遇到同步冲突时，先不要确认覆盖。把不同设备的存档复制到两个独立的非同步目录。',
-        'Pause before confirming a conflict. Save each version to a separate folder outside sync.'
-      );
+    let h = tr('尚未选择存档', 'No saves selected'),
+      body = tr('可拖入文件，也可以选择存档目录。', 'Drop files or select a save directory.');
     let mood = 'safe',
       ico = 'box';
     if (row) {
@@ -535,9 +552,8 @@
               )
             : '') +
           (row.confidence === 'shared-id'
-            ? tr('两份存档的农场编号相同。', 'The farm IDs match. ')
-            : tr('请先确认两份属于同一次游玩。', 'Confirm that these are the same playthrough. ')) +
-          tr('保留两份备份，再进游戏核实。', 'Keep both backups until you verify in the game.');
+            ? tr('农场编号一致。', 'The farm IDs match. ')
+            : tr('请先确认两份属于同一次游玩。', 'Confirm that these are the same playthrough. '));
         if (row.contradiction) {
           ico = 'warn';
           mood = 'caution';
@@ -566,11 +582,11 @@
       esc(body) +
       '</p></div>' +
       (row?.a && row?.b && row.status === 'changed'
-        ? '<button class="subtle" id="jumpImpact">' + tr('预演覆盖', 'See changes') + '</button>'
+        ? '<button class="subtle" id="jumpImpact">' + tr('查看差异', 'See changes') + '</button>'
         : '') +
       '<button class="subtle" id="goLog">' +
       (allowLog && sessions.logs.some(Boolean)
-        ? tr('看同步记录', 'Check receipts')
+        ? tr('同步记录', 'Check receipts')
         : tr('查看日志', 'Steam logs')) +
       icon('arrow') +
       '</button>';
@@ -893,7 +909,7 @@
         tr('粘贴日志', 'Paste log') +
         '</button></div>' +
         '<button class="link" data-guide>' +
-        tr('日志和存档在哪？', 'Where are my saves and logs?') +
+        tr('日志与存档路径', 'Save and log locations') +
         '</button>'
     );
   }
@@ -920,6 +936,10 @@
   }
   function switchTo(showLogs) {
     if (busy) return;
+    desktop?.stopStream();
+    nativePage = '';
+    document.title =
+      'SlotTrail · ' + (showLogs ? tr('Steam 日志', 'Steam logs') : tr('存档对比', 'Save comparison'));
     logMode = showLogs;
     note();
     heading();
@@ -967,8 +987,27 @@
           '核对游戏内日期、槽位和同步记录。文件时间较新或整批同步完成，都不能说明这份进度更多。',
         ];
     modal(
-      tr('冲突时先做什么', 'Before resolving a conflict'),
-      '<ol>' +
+      tr('使用说明', 'Help'),
+      (desktop
+        ? '<h3>' +
+          tr('存档管理', 'Save library') +
+          '</h3><p>' +
+          tr(
+            '选游戏实际使用的存档。先在游戏中保存，再点「手动存档」。从备份记录点「覆盖存档」可换回旧版本。自动模式长期备份被覆盖的旧档，手动模式可在覆盖时选择。',
+            'Add the game’s active slot. Save in the game, then use Save now. Restore a backup from the list. Auto keeps overwritten saves permanently. In manual mode choose when restoring.'
+          ) +
+          '</p><h3>' +
+          tr('进度实况', 'Live review') +
+          '</h3><p>' +
+          tr(
+            '关闭游戏，暂停云同步。备份两份存档后，先载入 A，启动游戏并读档。可以选择游戏窗口截图。退出游戏，结束本轮，再试玩 B。最后选一份或两份都留。未选的副本保留 72 小时，关闭程序期间到期的副本会在下次启动时清理。',
+            'Exit the game and pause sync. Protect both saves. Load A, launch the game and open that slot. You can capture the game window. Exit the game and end the trial, then repeat for B. Keep one or both. Other copies expire after 72 hours. Offline cleanup runs at next launch.'
+          ) +
+          '</p>'
+        : '') +
+        '<h3>' +
+        tr('Steam 云冲突', 'Steam Cloud conflicts') +
+        '</h3><ol>' +
         items.map((s) => '<li>' + s + '</li>').join('') +
         '</ol>' +
         '<h3>' +
@@ -1253,6 +1292,44 @@
     for (const [el, value] of zh) el.textContent = en ? el.dataset.en : value;
     note();
     refresh();
+    desktop?.render();
   };
-  showDemo();
+  function openDesktop(page) {
+    if (busy) return;
+    nativePage = page;
+    note();
+    heading();
+    desktop.render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  async function showManagedFiles(files) {
+    const data = await Promise.all(files.map((f) => inWorker('save', [f])));
+    empty();
+    sessions.files = files.map((f) => [f]);
+    sessions.saves = data;
+    pairs = S.pair(...data);
+    switchTo(false);
+    refresh();
+  }
+  desktop = globalThis.SlotManager?.({
+    $,
+    tr,
+    esc,
+    icon,
+    time,
+    size,
+    openDesktop,
+    showManagedFiles,
+    progress,
+    inWorker,
+    mode: () => nativePage,
+  });
+  if (desktop) {
+    $('reviewPair').onclick = () => desktop.linkPair(preview.current());
+    document.body.classList.add('desktop');
+    $('libraryTab').hidden = $('playTab').hidden = false;
+    empty();
+    refresh();
+    desktop.start();
+  } else showDemo();
 })();

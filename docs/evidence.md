@@ -1,5 +1,12 @@
 # Evidence and limits
 
+## Desktop checks in 0.3.0
+
+- Go tests use temporary files, injected interruption points, concurrency and a controllable clock. They cover the last millisecond before 72 hours, expiry, pinned duplicates, regular restores, missing targets, file changes after confirmation and trial recovery.
+- `tests/desktop.cjs` runs a real local binary in a temporary profile. A test process checks and updates the actual file. Only window capture, system picker and launcher interactions use stand-ins. The suite covers both save modes, rolling copies, complete farm folders, restarting during a trial, backup exports, selection and recovery.
+- `tests/capture.cjs` runs full Chromium with a fresh context. A separate test page reads each temporary save from disk. The browser captures that one named test tab through its native display API. The test checks both frames by pixel color and verifies the installed version. The pictured scene is a test fixture.
+- No commercial game, Steam client session or user's personal save directory was used. Linux x64 ran the integration tests. Other operating systems need device testing, including their picker, game launcher and screen-capture permissions.
+
 ## Save fixtures
 
 On 2026-12-29 we read these third-party **public test fixtures** locally. The table links to pinned versions. Their files are not redistributed here. We compared the XML fields independently with Python ElementTree, and the relevant numeric NBT tags with a separate byte-level read. For the two Stardew cases the dates were year 1 spring 6 and year 1 summer 7. The in-game day count below starts at 1. The other metrics are the games' tick counters.
