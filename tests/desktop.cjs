@@ -85,6 +85,7 @@ async function open(width = 1360) {
     if (!media) return;
     Object.defineProperty(media, 'getDisplayMedia', {
       value: async (options) => {
+        if (window.cancelSelection) throw new DOMException('Cancelled', 'NotAllowedError');
         if (options.audio !== false) throw new Error('No audio');
         const canvas = document.createElement('canvas');
         canvas.width = 400;
@@ -262,7 +263,27 @@ async function main() {
   await page.fill('#steamID', '123456');
   await act('launch');
   assert(requests.includes('launch'));
+  await act('capture');
+  await page.waitForSelector('#shotButton:enabled');
+  assert.match(await text('#feedStatus'), /画面就绪/);
+  await page.evaluate(() => {
+    window.testTracks[0].dispatchEvent(new Event('mute'));
+  });
+  assert(await page.isDisabled('#shotButton'));
+  await page.evaluate(() => {
+    window.testTracks[0].dispatchEvent(new Event('unmute'));
+    window.cancelSelection = true;
+  });
+  await act('capture');
+  assert.match(await text('#deskNotice'), /未获得/);
+  assert.equal(await page.evaluate(() => window.testTracks[0].readyState), 'live');
+  await page.evaluate(() => {
+    window.cancelSelection = false;
+  });
   await capture('A');
+  assert.equal(await page.evaluate(() => window.testTracks[0].readyState), 'ended');
+  assert.equal(await page.evaluate(() => window.testTracks[1].readyState), 'live');
+  console.log('OK · wait for frame, mute, cancel and reselect window');
   await screenshot('trial-a');
   externalGame('game:A', 'game:A+');
   await act('end');

@@ -187,8 +187,18 @@ async function check() {
     await game.setViewportSize({ width: 960, height: 540 });
     await game.goto(gameURL);
     assert.equal(await game.getAttribute('body', 'data-stage'), String(want.stage));
+    // Wait for a compositor frame, not just the DOM attribute set by draw().
+    // Some headless builds suspend an unfocused new tab before its first paint.
+    await game.bringToFront();
+    await game.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+    );
+    await game.screenshot();
     await ui.bringToFront();
     await act('capture');
+    await ui.waitForSelector('#shotButton:enabled');
+    assert.match(await ui.innerText('#feedStatus'), /画面就绪/);
+
     await ui.waitForFunction((late) => {
       const video = document.getElementById('windowFeed');
       if (!video?.videoWidth || video.readyState < 2) return false;
@@ -237,7 +247,7 @@ async function check() {
 }
 check()
   .catch((e) => {
-    console.error(e.message);
+    console.error(e.stack);
     process.exitCode = 1;
   })
   .finally(async () => {

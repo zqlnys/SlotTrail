@@ -34,6 +34,7 @@
       pending = false,
       shots = {},
       stream = null,
+      feedDelay = null,
       expecting = null,
       choiceA = 'live',
       choiceB = '',
@@ -574,8 +575,10 @@
     ${button('launch', other ? tr('从 Steam 启动', 'Launch via Steam') : tr('启动游戏', 'Launch game'), 'btn', '', 'ico-game')}</div></div>
     <p>${tr('在游戏内载入 ', 'Load ')}<strong>${esc(profile().name)}</strong>${tr('。也可自行启动游戏。', ' in the game. You can also launch manually.')}</p>
     <div class="videoSurface" ${stream ? '' : 'hidden'}><video id="windowFeed" playsinline autoplay muted></video></div>
+    ${stream ? `<p id="feedStatus" class="footnote" role="status">${tr('正在等待窗口画面…', 'Waiting for a frame…')}</p>` : ''}
     <div class="screenButtons"><div class="line">
-      ${stream ? button('shot', tr('截取画面 ', 'Capture ') + side, 'btn') : button('capture', tr('选择游戏窗口', 'Select game window'), 'subtle')}
+      ${stream ? button('shot', tr('截取画面 ', 'Capture ') + side, 'btn', 'id="shotButton" disabled') : ''}
+      ${button('capture', stream ? tr('重选窗口', 'Change window') : tr('选择游戏窗口', 'Select game window'), 'subtle')}
       ${stream ? button('stop', tr('停止共享', 'Stop sharing'), 'link') : ''}
      </div>${button('end', tr('结束本轮并还原', 'End trial and restore'), 'btn solid')}</div>
     <p class="footnote">${tr('画面仅在本页显示，截图保留到本次实况结束。也可直接在游戏窗口查看。', 'Window capture is optional. Frames stay on this page until the review ends.')}</p>
@@ -595,12 +598,7 @@
             : mode() === 'play'
               ? playPanel()
               : library());
-      if (stream && $('windowFeed')) {
-        $('windowFeed').srcObject = stream;
-        $('windowFeed')
-          .play()
-          .catch(() => {});
-      }
+      if (stream && $('windowFeed')) attachFeed();
       if (mode() === 'play' && profile()) readSummaries();
     }
     async function fileFor(id, ref) {
@@ -633,11 +631,56 @@
       }
     }
 
+    function attachFeed() {
+      clearTimeout(feedDelay);
+      const feed = $('windowFeed'),
+        shot = $('shotButton'),
+        hint = $('feedStatus');
+      const media = stream,
+        track = media.getVideoTracks()[0];
+      const present = () => stream === media && feed === $('windowFeed') && feed.srcObject === media;
+      const warn = () => {
+        if (!present() || !shot.disabled) return;
+        hint.textContent = tr(
+          '还没收到画面。请把游戏切到窗口模式，或点「重选窗口」。',
+          'No frame yet. Try windowed mode or select the window again.'
+        );
+      };
+      const ready = () => {
+        if (
+          !present() ||
+          feed.readyState < 2 ||
+          !feed.videoWidth ||
+          !feed.videoHeight ||
+          track.muted ||
+          track.readyState !== 'live'
+        )
+          return;
+        clearTimeout(feedDelay);
+        shot.disabled = false;
+        hint.textContent =
+          tr('画面就绪', 'Video ready') + ' · ' + feed.videoWidth + ' × ' + feed.videoHeight;
+      };
+      track.onmute = () => {
+        if (!present()) return;
+        shot.disabled = true;
+        hint.textContent = tr(
+          '窗口共享暂停。请把游戏窗口切回前台。',
+          'Capture paused. Bring the game window to the front.'
+        );
+      };
+      track.onunmute = ready;
+      feed.onloadeddata = feed.onplaying = feed.onresize = ready;
+      feed.srcObject = media;
+      feedDelay = setTimeout(warn, 7000);
+      feed.play().then(ready).catch(warn);
+    }
     function stopStream() {
+      clearTimeout(feedDelay);
       const tracks = stream?.getTracks() || [];
       stream = null;
       tracks.forEach((t) => {
-        t.onended = null;
+        t.onended = t.onmute = t.onunmute = null;
         t.stop();
       });
       if ($('windowFeed')) $('windowFeed').srcObject = null;
@@ -674,7 +717,14 @@
     }
     function takeShot() {
       const video = $('windowFeed');
-      if (!activeTrial() || !stream || !video?.videoWidth || !video.videoHeight)
+      if (
+        !activeTrial() ||
+        !stream ||
+        $('shotButton')?.disabled ||
+        video?.readyState < 2 ||
+        !video?.videoWidth ||
+        !video.videoHeight
+      )
         throw new Error('capture');
       const scale = Math.min(1, 1280 / video.videoWidth, 720 / video.videoHeight);
       const canvas = document.createElement('canvas');
@@ -1186,6 +1236,16 @@
     root.addEventListener('pagehide', () => {
       stopStream();
       shots = {};
+      for (const img of document.querySelectorAll('#manager .shot img,#deskDialog img'))
+        img.removeAttribute('src');
+    });
+    root.addEventListener('pageshow', (event) => {
+      if (!event.persisted || !mode()) return;
+      close();
+      run(async () => {
+        await refresh();
+        if (state.live && mode() === 'play' && session()?.phase === 'decision') decision();
+      });
     });
     function start() {
       openDesktop('library');
